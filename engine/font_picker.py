@@ -176,7 +176,7 @@ def open_dialog(parent=None, current_path=None, default_dir=None):
         except Exception:
             cfg = {}
 
-    vars_ = {fam: tk.StringVar(value=cfg.get(fam, '')) for fam in FAMILIES}
+    vars_ = {fam: tk.StringVar(value=(cfg.get(fam) or (ALICE_RECOMMENDED.get(fam, '') if fam in ('img_map', 'img_sel') else ''))) for fam in FAMILIES}
     frm = ttk.Frame(win, padding=10)
     frm.pack(fill='both', expand=True)
     frm.columnconfigure(1, weight=1)
@@ -186,7 +186,7 @@ def open_dialog(parent=None, current_path=None, default_dir=None):
     preset_box = ttk.Combobox(frm, textvariable=preset_var, state='readonly',
                               values=['Alice 当前推荐', '默认（思源宋体）', '微软雅黑', '黑体 SimHei', '宋体 SimSun', '自选'])
     preset_box.grid(row=0, column=1, sticky='ew', padx=4, pady=4)
-    ttk.Label(frm, text='选择“自选”可逐项浏览字体文件；留空使用内置默认字体。', foreground='#555').grid(row=1, column=0, columnspan=2, sticky='w', pady=(0, 6))
+    ttk.Label(frm, text='推荐预设 = 当前补丁实际字体（文本：思源黑体；图片：方正兰亭圆/粗圆）；选择“自选”可逐项浏览。', foreground='#555').grid(row=1, column=0, columnspan=2, sticky='w', pady=(0, 6))
 
     def apply_preset(*_):
         name = preset_var.get()

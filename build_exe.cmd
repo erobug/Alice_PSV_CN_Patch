@@ -5,4 +5,7 @@ python -m PyInstaller --noconfirm --clean --onefile --console --name AlicePSVPat
 if errorlevel 1 exit /b 1
 if exist nameplates.csv copy /Y nameplates.csv dist\ >nul
 if exist font_config.json copy /Y font_config.json dist\ >nul
+if exist README.md copy /Y README.md dist\ >nul
+if exist NOTICE.md copy /Y NOTICE.md dist\ >nul
+if exist 使用说明.txt copy /Y 使用说明.txt dist\ >nul
 echo Build complete: dist\AlicePSVPatcher.exe
