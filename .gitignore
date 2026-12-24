@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+build/pyinstaller/
+archive/
+original_backup/
+patch/
+*.sqlite
+*.bak_*
+dist/*.rar
