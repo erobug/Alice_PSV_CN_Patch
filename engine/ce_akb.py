@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Crimson AKB (kslist.akb) parse/validate/rebuild."""
+"""AKB (kslist.akb) parse/validate/rebuild for Alice PSV."""
 import struct, re, zlib, hashlib, json
 from pathlib import Path
 

@@ -283,7 +283,7 @@ def main(argv=None):
     print('player:', bp.PRETRANS_PLAYER, '->', bp.PRETRANS_PLAYER_CN, '| family:', bp.PRETRANS_FAMILY, '->', bp.PRETRANS_FAMILY_CN)
     print('fonts:', {k: Path(v).name for k, v in sorted(font_cfg.items())})
     t0 = time.time()
-    meta = bp.build(pc_jp='', pc_cn='', psv=str(args.psv), out=str(out), pretrans=str(args.pretrans), progress=print)
+    meta = bp.build(psv=str(args.psv), out=str(out), pretrans=str(args.pretrans), progress=print)
     # 图片资源（TGA_EVENT_SELECT 的 23 张日文图片）用同一套原版游戏 TGA + 当前图片字体现场生成
     tga_report = tga_select.patch_tga_event_select(args.psv, out, font_cfg['img_map'], font_cfg['img_sel'], progress=print,
                                                   preview_dir=out / 'tga_preview')

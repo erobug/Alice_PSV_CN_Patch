@@ -16,7 +16,7 @@
 - `alice_psv_patcher.py`：GUI/CLI 主程序（固定 Alice，无 profile 选项）
 - `engine/`：文本排版、GOF、QPK、TGA 图片渲染/打包、校验引擎
 - `nameplates.csv`：**外置姓名牌 CSV**（`日文名,中文译名,备注`），主程序/姓名牌管理器直接读写；不在 exe 内嵌
-- `font_config.json`：当前推荐字体配置（文本 + 图片字体），可用 GUI 字体选择器生成/修改
+- `font_config.json`：**本机字体路径配置，已加入 .gitignore，不随仓库公开**；首次使用请通过 GUI 字体选择器生成/修改
 - `nameplate_manager.py`：外置 CSV 姓名牌管理器（不依赖预翻译 DB）
 - `tools/unpack_tga_assets.py`：TGA 资源解包辅助工具
 - `dist/AlicePSVPatcher.exe`：独立分发版（GUI/CLI）
@@ -79,6 +79,8 @@ GUI 的字体选择器已扩展为 8 组：
 - `img_sel`：`方正粗圆_GBK.OTF`
 
 字体文件由用户本机提供；程序不内置字体。
+
+`font_config.json` 保存本机字体绝对路径（如字体库路径），**不会提交到 Git**；可用 GUI 生成。代码只保留推荐字体文件名，不包含本机路径。
 
 ## 图片流水线
 

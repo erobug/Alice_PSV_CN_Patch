@@ -4,7 +4,7 @@
 The database's `source` strings are the in-game display text:
     speaker_prefix + message body, with tags and line breaks removed and
     [print value="firstname"] / [print value="familyname"] substituted by
-    the default name "シエラ" / "ロザン".
+    the default name "アリス" / "リデル".
 `machineTrans` is JSON: {"rengong": "<Chinese>"}.
 
 This module reconstructs per-message Chinese bodies (speaker prefix removed,
@@ -322,7 +322,6 @@ if __name__ == '__main__':
     from ce_matching import load_psv_scripts
     psv = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).resolve().parent.parent / 'build' / 'original_psv' / 'DATA')
     db = sys.argv[2] if len(sys.argv) > 2 else DEFAULT_PRETRANS
-    # Mahou defaults: player アリシア / family ヒルデガルド
     nc = StandardCp932()
     scripts = load_psv_scripts(psv, nc)
     mapping, report = build_mapping(scripts, db)

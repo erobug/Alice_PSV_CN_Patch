@@ -6,8 +6,7 @@ from pathlib import Path
 WORK = Path(__file__).resolve().parent.parent
 
 from ce_native import StandardCp932
-from ce_matching import (load_pc_pairs, PcIndex, load_psv_scripts, match_all,
-                         count_final, NAME_MAP, MSG_RE, SEL_RE, WORD_RE)
+from ce_matching import count_final, MSG_RE, SEL_RE, WORD_RE
 from ce_transport import required_chars_from_mapping, compute_transport
 from ce_layout import Metrics, layout_body, convert_select_word
 from ce_gof import GOF, build_font, verify_original_roundtrip, GOF_NAMES, GOF_SIZES
@@ -30,8 +29,6 @@ FONT_OVERRIDES = {}
 ALLOW_PATCHED_SOURCE = False
 import qpk_codec
 
-DEFAULT_PC_JP = r'<Alice-input>\PC-JP'
-DEFAULT_PC_CN = r'<Alice-input>\PC-CN'
 DEFAULT_PSV = r'%APPDATA%\Vita3K\Vita3K\ux0\app\PCSG00614'
 DEFAULT_PRETRANS = r'<Alice-input>\新装版ハートの国のアリス ～Wonderful Wonder World～.sqlite'
 DEFAULT_OUT = WORK / 'build' / 'release'
@@ -85,8 +82,7 @@ def apply_spans_text(text, spans):
     return ''.join(out)
 
 
-def build(pc_jp=DEFAULT_PC_JP, pc_cn=DEFAULT_PC_CN, psv=DEFAULT_PSV, out=DEFAULT_OUT,
-          table=None, fuzzy=True, progress=print, pretrans=None):
+def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=print, pretrans=None):
     t0 = time.time()
     out = Path(out)
     (out / 'DATA').mkdir(parents=True, exist_ok=True)
@@ -94,16 +90,10 @@ def build(pc_jp=DEFAULT_PC_JP, pc_cn=DEFAULT_PC_CN, psv=DEFAULT_PSV, out=DEFAULT
     psv = Path(psv)
     data_dir = psv / 'DATA' if (psv / 'DATA').is_dir() else psv
     nc = StandardCp932()
-    if pretrans:
-        progress('[1/8] loading pretranslation database ...')
-        progress('      sqlite=%s' % pretrans)
-    else:
-        progress('[1/8] loading PC JP/CN text ...')
-        pairs = load_pc_pairs(pc_jp, pc_cn)
-        if not pairs:
-            raise RuntimeError('no PC text pairs found (check --pc-jp/--pc-cn)')
-        pc_index = PcIndex(pairs)
-        progress('      PC files=%d messages=%d word_selects=%d' % (len({m['tag'] for m in pc_index.msgs}), len(pc_index.msgs), len(pc_index.sel)))
+    if not pretrans:
+        raise RuntimeError('pretranslation sqlite is required')
+    progress('[1/8] loading pretranslation database ...')
+    progress('      sqlite=%s' % pretrans)
 
     progress('[2/8] loading PSV scripts ...')
     ks_idx = (data_dir / 'KS.QPI').read_bytes()
@@ -122,7 +112,7 @@ def build(pc_jp=DEFAULT_PC_JP, pc_cn=DEFAULT_PC_CN, psv=DEFAULT_PSV, out=DEFAULT
             name = name + '.ks'
         psv_scripts.append({'name': name, 'text': text, 'raw': raw, 'index': e['index']})
 
-    if pretrans and not ALLOW_PATCHED_SOURCE:
+    if not ALLOW_PATCHED_SOURCE:
         marker_chars = '从无这说时们为发爱丽谢对门见问题应该让给还进过种样东车书长乐买语认识请'
         marker_counts = {}
         total_marker = 0
@@ -161,11 +151,6 @@ def build(pc_jp=DEFAULT_PC_JP, pc_cn=DEFAULT_PC_CN, psv=DEFAULT_PSV, out=DEFAULT
         if _nm.get('mode') and _nm.get('mode') != 'off':
             progress('      nameplates mode=%s counts=%s applied_low=%s' % (_nm.get('mode'), _nm.get('counts'), _nm.get('applied_low_confidence')))
 
-    else:
-        progress('[3/8] matching PC JP/CN <-> PSV ...')
-        mapping = match_all(psv_scripts, pc_index, fuzzy=fuzzy)
-        name_map = NAME_MAP
-        pretrans_report = None
     tot, matched, kinds, st, sm, sk = count_final(mapping)
     progress('      PSV messages=%d matched=%d %s' % (tot, matched, dict(kinds)))
     progress('      PSV selects total=%d matched=%d %s' % (st, sm, dict(sk)))
@@ -312,15 +297,7 @@ def build(pc_jp=DEFAULT_PC_JP, pc_cn=DEFAULT_PC_CN, psv=DEFAULT_PSV, out=DEFAULT
     progress('      changed scripts=%d layout=%s selects=%s' % (len(new_scripts), dict(layout_stats), dict(sel_stats)))
     if layout_failures:
         progress('      WARNING layout failures=%d (messages left Japanese)' % len(layout_failures))
-    ref_layout = None
-    ref_path = WORK / 'build' / 'reference_ce_layout_report.json'
-    if ref_path.exists():
-        try:
-            rr = json.loads(ref_path.read_text(encoding='utf-8'))
-            ref_layout = {'reference_game': 'Alice PCSG00614', 'path': str(ref_path), 'stats': rr.get('stats', {}), 'failures': len(rr.get('failures', []))}
-        except Exception:
-            ref_layout = None
-    (out / 'reports' / 'layout-report.json').write_text(json.dumps({'engine': 'semantic' if pretrans else 'greedy', 'game': GAME_TITLE, 'title_id': GAME_TITLE_ID, 'stats': dict(layout_stats), 'failures': layout_failures, 'nameplate_counts': dict(name_used), 'select_stats': dict(sel_stats), 'reference_layout_report': ref_layout}, ensure_ascii=False, indent=2), encoding='utf-8')
+    (out / 'reports' / 'layout-report.json').write_text(json.dumps({'engine': 'semantic' if pretrans else 'greedy', 'game': GAME_TITLE, 'title_id': GAME_TITLE_ID, 'stats': dict(layout_stats), 'failures': layout_failures, 'nameplate_counts': dict(name_used), 'select_stats': dict(sel_stats),}, ensure_ascii=False, indent=2), encoding='utf-8')
 
     progress('[6/8] rebuilding AKB ...')
     orig_akb = akb_entry['raw']
@@ -367,10 +344,10 @@ def build(pc_jp=DEFAULT_PC_JP, pc_cn=DEFAULT_PC_CN, psv=DEFAULT_PSV, out=DEFAULT
     (out / 'DATA' / 'GOF.QPK').write_bytes(new_gof_qpk)
     # manifest/report
     meta = {
-        'title': (GAME_TITLE + ' PSV full pretranslation migration') if pretrans else (GAME_TITLE + ' PSV Chinese migration'),
+        'title': GAME_TITLE + ' PSV full pretranslation migration',
         'title_id': GAME_TITLE_ID,
-        'mode': 'pretranslation' if pretrans else 'pc_patch',
-        'source': {'pretrans': str(pretrans) if pretrans else None, 'pc_jp': str(pc_jp), 'pc_cn': str(pc_cn), 'psv': str(psv)},
+        'mode': 'pretranslation',
+        'source': {'pretrans': str(pretrans), 'psv': str(psv)},
         'output': str(out),
         'mapping': {'psv_messages': tot, 'matched': matched, 'kinds': dict(kinds),
                     'psv_selects_total': st, 'selects_matched': sm, 'select_kinds': dict(sk)},
@@ -394,12 +371,10 @@ def build(pc_jp=DEFAULT_PC_JP, pc_cn=DEFAULT_PC_CN, psv=DEFAULT_PSV, out=DEFAULT
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
-    ap.add_argument('--pc-jp', default=DEFAULT_PC_JP)
-    ap.add_argument('--pc-cn', default=DEFAULT_PC_CN)
     ap.add_argument('--psv', default=DEFAULT_PSV)
     ap.add_argument('--out', default=str(DEFAULT_OUT))
     ap.add_argument('--no-fuzzy', action='store_true')
     ap.add_argument('--pretrans', default=None, help='pretranslation sqlite database (full pretranslation mode)')
     args = ap.parse_args()
-    meta = build(args.pc_jp, args.pc_cn, args.psv, args.out, fuzzy=not args.no_fuzzy, pretrans=args.pretrans)
+    meta = build(args.psv, args.out, fuzzy=not args.no_fuzzy, pretrans=args.pretrans)
     print(json.dumps({k: meta[k] for k in ('mapping', 'layout', 'changed_scripts', 'files')}, ensure_ascii=False, indent=2))

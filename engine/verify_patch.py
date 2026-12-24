@@ -7,7 +7,7 @@ WORK = Path(__file__).resolve().parent.parent
 from ce_native import StandardCp932
 from ce_gof import GOF, GOF_NAMES
 from ce_akb import read_akb, stats as akb_stats
-from ce_matching import NAME_MAP, MSG_RE, SEL_RE, WORD_RE
+from ce_matching import MSG_RE, SEL_RE, WORD_RE
 import qpk_codec
 
 DEFAULT_PSV = r'%APPDATA%\Vita3K\Vita3K\ux0\app\PCSG00614'
@@ -68,7 +68,7 @@ def verify(psv=DEFAULT_PSV, build=DEFAULT_BUILD, table=None):
     report = {'runtime_tested': False}
     manifest = json.loads((build / 'patch-manifest.json').read_text(encoding='utf-8'))
     expected = json.loads((build / 'reports' / 'expected-translations.json').read_text(encoding='utf-8'))
-    name_map = expected.get('names', NAME_MAP)
+    name_map = expected.get('names', {})
     transport = json.loads((build / 'reports' / 'transport-map.json').read_text(encoding='utf-8'))
     reverse = {chr(v['cp']): ch for ch, v in transport['carriers'].items()}
 
@@ -212,10 +212,6 @@ def verify(psv=DEFAULT_PSV, build=DEFAULT_BUILD, table=None):
     for name, text in restored_texts.items():
         for m in MSG_RE.finditer(text):
             nm = re.search(r'(?i)\bname\s*=\s*"([^"]*)"', m.group(1))
-            if nm:
-                src = nm.group(1)
-                if src in NAME_MAP:
-                    assert src == NAME_MAP[src] or src not in restored_texts  # no-op
         # select words translated match expected
     restored_by_qpi = {}
     for i, nm in enumerate([old['files'][i]['name'] + '.ks' for i in range(n_scripts)]):

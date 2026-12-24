@@ -5,7 +5,7 @@ a = Analysis(
     ['alice_psv_patcher.py'],
     pathex=['engine'],
     binaries=[],
-    datas=[('profiles/alice.json', 'profiles'), ('build/reference_ce_layout_report.json', 'build')],
+    datas=[('profiles/alice.json', 'profiles')],
     hiddenimports=['ce_akb', 'ce_gof', 'ce_layout', 'ce_matching', 'ce_native', 'ce_pretrans', 'ce_transport', 'db_csv', 'scene_csv', 'font_picker', 'nameplate_csv', 'nameplate_miner', 'nameplate_manager', 'verify_patch', 'qpk', 'qpk_codec', 'tga_unpack', 'tga_select', 'xp3_read'],
     hookspath=[],
     hooksconfig={},

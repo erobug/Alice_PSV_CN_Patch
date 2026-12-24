@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Standard CP932 codec with safe-lead enforcement for Crimson Empire PSV.
+"""Standard CP932 codec with safe-lead enforcement for Alice PSV.
 
 The PSV game's native CP932 table agrees with Microsoft CP932 on all
 Python-encodable pairs whose lead byte is in 0x81..0x9F or 0xE0..0xEA.

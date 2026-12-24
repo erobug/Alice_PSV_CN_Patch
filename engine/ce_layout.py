@@ -1,11 +1,9 @@
 # -*- coding: utf-8 -*-
-"""Convert PC CN message bodies/select words into PSV layout and format."""
+"""Convert source translation message bodies/select words into PSV layout and format."""
 import re, sys, json, collections
 from pathlib import Path
 
 WORK = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(WORK / 'qoo_tool'))
-sys.path.insert(0, str(WORK / 'ceproj'))
 
 BR_RE = re.compile(r'\[br(?:\s+[^\]]*)?\]', re.I)
 TAG_RE = re.compile(r'\[[^\]]*\]', re.I)

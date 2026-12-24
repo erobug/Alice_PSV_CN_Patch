@@ -3,17 +3,14 @@
 import sys, json, hashlib
 from pathlib import Path
 WORK = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(WORK / 'qoo_tool'))
-sys.path.insert(0, str(WORK / 'ceproj'))
 from ce_native import load_from_table
-from ce_matching import NAME_MAP
 from ce_gof import GOF
 
-PSV = Path(r"%APPDATA%\Vita3K\Vita3K\ux0\app\PCSG00481\DATA")
 
 
-def required_chars_from_mapping(mapping, name_map=NAME_MAP):
+def required_chars_from_mapping(mapping, name_map=None):
     required = set()
+    name_map = name_map or {}
     for sc in mapping['scripts']:
         for m in sc['messages']:
             if not m['match']:
@@ -81,37 +78,3 @@ def compute_transport(required, nc, psv_chars, gof_mapped=None):
     }
 
 
-def main():
-    import json
-    nc = load_from_table()
-    mp = json.loads((WORK / 'analysis_text' / 'mapping.json').read_text(encoding='utf-8'))
-    from qpk import QPK
-    q = QPK(PSV / 'KS.QPI', PSV / 'KS.QPK')
-    cq = QPK(PSV / 'CSV.QPI', PSV / 'CSV.QPK')
-    psv_chars = set()
-    for en in q.entries:
-        d = q.extract(en)
-        if d[:4] == b'AKB\0':
-            continue
-        psv_chars.update(d.decode('cp932'))
-    for e in cq.entries:
-        psv_chars.update(cq.extract(e).decode('cp932'))
-    required = required_chars_from_mapping(mp)
-    tr = compute_transport(required, nc, psv_chars)
-    out = {k: v for k, v in tr.items() if k != 'carrier_for'}
-    out['codec'] = 'standard CP932; safe leads 0x81-0x9F, 0xE0-0xEA; carriers from level-2 0xE0-0xE9'
-    out['psv_chars_count'] = len(psv_chars)
-    p = WORK / 'analysis_text' / 'transport-map.json'
-    p.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding='utf-8')
-    print('required', tr['required_count'], 'direct', tr['direct_count'], 'carriers', tr['carrier_count'],
-          'candidates', tr['candidate_count'])
-    print('saved', p)
-    for ch, cp in tr['carrier_for'].items():
-        c = chr(cp)
-        b = c.encode('cp932')
-        assert len(b) == 2 and b[0] in range(0xE0, 0xEA)
-        assert c not in psv_chars and c not in required
-
-
-if __name__ == '__main__':
-    main()

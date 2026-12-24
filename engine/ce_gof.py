@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""GOF bitmap font parse/rebuild for Crimson Empire PSV (PCSG00481)."""
+"""GOF bitmap font parse/rebuild for Alice PSV (PCSG00614)."""
 import os, struct, hashlib, json, statistics
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
