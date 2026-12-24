@@ -7,6 +7,7 @@ Empty/absent family -> built-in default (Source Han / system fonts).
 Paths may be absolute or filenames inside %WINDIR%/Fonts.
 """
 import os
+import sys
 import json
 from pathlib import Path
 
@@ -32,21 +33,33 @@ DEFAULT_CHOICES = {
     'sys': ('SourceHanSansSC-Bold.otf', 'msyh.ttc', 'simhei.ttf'),
 }
 
-IMAGE_FONT_LIBRARY = Path(r'E:\BDRIP\超级字体整合包 XZ\完整包\Founder Type（方正）')
-RECOMMENDED_IMG_MAP = str(IMAGE_FONT_LIBRARY / r'简繁\ttf\方正兰亭圆_GBK_中粗.ttf')
-RECOMMENDED_IMG_SEL = str(IMAGE_FONT_LIBRARY / r'简繁\otf\方正粗圆_GBK.OTF')
+# 当前 Alice 补丁实际使用的文本/图片字体（只写文件名，不含本机绝对路径）
+RECOMMENDED_IMG_MAP = '方正兰亭圆_GBK_中粗.ttf'
+RECOMMENDED_IMG_SEL = '方正粗圆_GBK.OTF'
 
-# 当前 Alice 补丁实际使用的文本/图片字体；GUI 的“推荐”预设即此组合
 ALICE_RECOMMENDED = {
-    'a': r'E:\BDRIP\超级字体整合包 XZ\完整包\Adobe\CJK\SourceHanSansSC-Regular.otf',
-    'b': r'C:\Windows\Fonts\SourceHanSansSC-Bold.otf',
-    'c': r'E:\BDRIP\超级字体整合包 XZ\完整包\Adobe\CJK\SourceHanSansSC-Regular.otf',
-    'd': r'E:\BDRIP\超级字体整合包 XZ\完整包\Adobe\CJK\SourceHanSansSC-Regular.otf',
-    'dbg': r'C:\Windows\Fonts\SourceHanSansSC-Bold.otf',
-    'sys': r'C:\Windows\Fonts\SourceHanSansSC-Bold.otf',
+    'a': 'SourceHanSansSC-Regular.otf',
+    'b': 'SourceHanSansSC-Bold.otf',
+    'c': 'SourceHanSansSC-Regular.otf',
+    'd': 'SourceHanSansSC-Regular.otf',
+    'dbg': 'SourceHanSansSC-Bold.otf',
+    'sys': 'SourceHanSansSC-Bold.otf',
     'img_map': RECOMMENDED_IMG_MAP,
     'img_sel': RECOMMENDED_IMG_SEL,
 }
+
+
+def _recommended_paths():
+    """本机字体配置优先；path 文件本身已在 .gitignore 中排除。"""
+    out = []
+    env = os.environ.get('ALICE_FONT_CONFIG')
+    if env:
+        out.append(Path(env))
+    if getattr(sys, 'frozen', False):
+        out.append(Path(sys.executable).resolve().parent / 'font_config.json')
+    else:
+        out.append(Path(__file__).resolve().parent.parent / 'font_config.json')
+    return out
 
 FONT_EXT = ('.ttf', '.otf', '.ttc')
 COMMON_KEYWORDS = ('SourceHan', 'Noto', 'msyh', 'simsun', 'simhei', 'simkai', 'simfang',
@@ -130,7 +143,23 @@ def discover_fonts():
 def preset(name):
     """Return {family: resolved path} for a named preset ('' if missing)."""
     if name in ('Alice 当前推荐', '当前补丁推荐'):
-        return {k: resolve_font(v) for k, v in ALICE_RECOMMENDED.items() if resolve_font(v)}
+        merged = {}
+        for pth in _recommended_paths():
+            if pth.exists():
+                try:
+                    merged.update(load_config(str(pth)))
+                except Exception:
+                    pass
+        for k, v in ALICE_RECOMMENDED.items():
+            if k in merged:
+                continue
+            try:
+                r = resolve_font(v)
+            except Exception:
+                r = None
+            if r:
+                merged[k] = r
+        return merged
     base = {
         'msyh': ('msyh.ttc', 'msyhbd.ttc'),
         'simhei': ('simhei.ttf', 'simhei.ttf'),

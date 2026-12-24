@@ -7,3 +7,5 @@ patch/
 *.sqlite
 *.bak_*
 dist/*.rar
+
+font_config.json
