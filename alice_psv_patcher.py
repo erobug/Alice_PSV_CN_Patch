@@ -356,7 +356,6 @@ def run_gui():
     name_csv_var = tk.StringVar(value=settings.get('name_csv') or (str(DEFAULT_NAME_CSV) if DEFAULT_NAME_CSV.exists() else ''))
     unify_var = tk.BooleanVar(value=bool(settings.get('unify', True)))
     font_cfg_var = tk.StringVar(value=settings.get('font_config') or (str(DEFAULT_FONT_CONFIG) if DEFAULT_FONT_CONFIG.exists() else ''))
-    tga_defaults = settings.get('tga_unpack') if isinstance(settings.get('tga_unpack'), dict) else {}
 
     frm = ttk.Frame(root, padding=10)
     frm.pack(fill='both', expand=True)
@@ -398,8 +397,6 @@ def run_gui():
     asset_btns = ttk.Frame(frm)
     asset_btns.grid(row=8, column=0, columnspan=3, sticky='w', padx=4, pady=2)
     ttk.Label(asset_btns, text='资源工具：').pack(side='left')
-    unpack_btn = ttk.Button(asset_btns, text='解包 TGA 资源…', command=lambda: open_tga_unpack())
-    unpack_btn.pack(side='left', padx=3)
     restore_btn = ttk.Button(asset_btns, text='还原日版…', command=lambda: restore_jp_gui())
     restore_btn.pack(side='left', padx=3)
 
@@ -430,47 +427,15 @@ def run_gui():
                     append_log(text)
                     busy['v'] = False
                     start_btn.config(state='normal')
-                    unpack_btn.config(state='normal')
                     restore_btn.config(state='normal')
                     status_var.set('完成' if rc == 0 else '失败')
                     if rc == 0:
                         messagebox.showinfo('完成', '补丁生成成功：\n' + out_var.get())
                     else:
                         messagebox.showerror('失败', err or ('生成失败，退出码 %s\n请查看日志。' % rc))
-                elif kind == 'done_unpack':
-                    rc, text, err, target = payload
-                    append_log(text)
-                    busy['v'] = False
-                    start_btn.config(state='normal')
-                    unpack_btn.config(state='normal')
-                    restore_btn.config(state='normal')
-                    status_var.set('TGA 解包完成' if rc == 0 else 'TGA 解包失败')
-                    if rc == 0:
-                        messagebox.showinfo('完成', 'TGA 资源已解包：\n' + target + '\n\n详情见日志/输出目录。')
-                    else:
-                        messagebox.showerror('失败', err or ('TGA 解包失败，退出码 %s\n请查看日志。' % rc))
         except queue.Empty:
             pass
         root.after(100, poll_queue)
-
-    def unpack_worker(argv, target):
-        buf = io.StringIO()
-        old = sys.stdout
-        sys.stdout = buf
-        rc = 0
-        err = None
-        try:
-            import tga_unpack
-            rc = tga_unpack.main(argv) or 0
-        except SystemExit as e:
-            rc = e.code if isinstance(e.code, int) else 1
-        except Exception as e:
-            rc = 1
-            err = traceback.format_exc()
-            buf.write('\n' + err)
-        finally:
-            sys.stdout = old
-            q.put(('done_unpack', (rc, buf.getvalue(), err, target)))
 
     def worker(argv):
         buf = io.StringIO()
@@ -508,7 +473,6 @@ def run_gui():
             'install': bool(install_var.get()),
             'unify': bool(unify_var.get()),
             'history': collect_history(),
-            'tga_unpack': tga_defaults,
         })
 
     def restore_jp_gui():
@@ -543,90 +507,6 @@ def run_gui():
         except Exception as e:
             messagebox.showerror('还原失败', str(e))
 
-    def open_tga_unpack():
-        if busy['v']:
-            messagebox.showinfo('正在处理', '当前有任务在运行，请稍候。')
-            return
-        win = tk.Toplevel(root)
-        win.title('解包 TGA 资源')
-        win.transient(root)
-        win.resizable(False, False)
-        wf = ttk.Frame(win, padding=10)
-        wf.pack(fill='both', expand=True)
-        wf.columnconfigure(1, weight=1)
-
-        psv2 = tk.StringVar(value=psv_var.get().strip() or str(tga_defaults.get('psv', '')))
-        default_out = ''
-        if out_var.get().strip():
-            default_out = str(Path(out_var.get().strip()) / 'tga_assets')
-        out2 = tk.StringVar(value=str(tga_defaults.get('out', '') or default_out))
-        groups = ['全部资源', '图标 / UI', 'CG', '图标 + CG', '仅背景', 'CG 缩略图', '存档 / 回忆缩略图', '其他']
-        grp2 = tk.StringVar(value=str(tga_defaults.get('groups', '全部资源')))
-        if grp2.get() not in groups:
-            grp2.set('全部资源')
-        png2 = tk.BooleanVar(value=bool(tga_defaults.get('png', True)))
-        cont2 = tk.BooleanVar(value=bool(tga_defaults.get('contact', False)))
-
-        ttk.Label(wf, text='PSV 游戏目录（PCSGxxxxx）').grid(row=0, column=0, sticky='w', pady=4)
-        ttk.Entry(wf, textvariable=psv2, width=54).grid(row=0, column=1, sticky='ew', padx=4, pady=4)
-        def browse_psv2():
-            p = filedialog.askdirectory(title='选择 PSV 游戏目录', parent=win)
-            if p:
-                psv2.set(p)
-        ttk.Button(wf, text='浏览…', command=browse_psv2).grid(row=0, column=2, padx=2, pady=4)
-
-        ttk.Label(wf, text='输出目录').grid(row=1, column=0, sticky='w', pady=4)
-        ttk.Entry(wf, textvariable=out2, width=54).grid(row=1, column=1, sticky='ew', padx=4, pady=4)
-        def browse_out2():
-            p = filedialog.askdirectory(title='选择 TGA 输出目录', parent=win)
-            if p:
-                out2.set(p)
-        ttk.Button(wf, text='浏览…', command=browse_out2).grid(row=1, column=2, padx=2, pady=4)
-
-        ttk.Label(wf, text='解包范围').grid(row=2, column=0, sticky='w', pady=4)
-        ttk.Combobox(wf, textvariable=grp2, values=groups, state='readonly').grid(row=2, column=1, sticky='ew', padx=4, pady=4)
-        ttk.Checkbutton(wf, text='同时转换 PNG', variable=png2).grid(row=3, column=1, sticky='w', padx=4, pady=2)
-        ttk.Checkbutton(wf, text='生成 contact sheet（每分类总览）', variable=cont2).grid(row=4, column=1, sticky='w', padx=4, pady=2)
-        ttk.Label(wf, text='TGA 来源：DATA/TGA.QPI/QPK + IDX/DATA0.HKT；CG/图标按分类输出。', foreground='#555').grid(row=5, column=0, columnspan=3, sticky='w', pady=(6, 4))
-
-        def start_unpack():
-            psv = psv2.get().strip()
-            target = out2.get().strip()
-            if not psv or not Path(psv).exists():
-                messagebox.showwarning('缺少参数', '请填写存在的 PSV 游戏目录。', parent=win)
-                return
-            if not (Path(psv) / 'DATA' / 'TGA.QPI').exists() or not (Path(psv) / 'DATA' / 'TGA.QPK').exists() or not (Path(psv) / 'IDX' / 'DATA0.HKT').exists():
-                messagebox.showwarning('资源不完整', '该目录下没有找到 DATA/TGA.QPI、DATA/TGA.QPK 或 IDX/DATA0.HKT。', parent=win)
-                return
-            if not target:
-                messagebox.showwarning('缺少参数', '请填写 TGA 输出目录。', parent=win)
-                return
-            group_map = {
-                '全部资源': 'all', '图标 / UI': 'icons_ui', 'CG': 'cg',
-                '图标 + CG': 'icons_ui,cg', '仅背景': 'backgrounds',
-                'CG 缩略图': 'cg_thumbnails', '存档 / 回忆缩略图': 'memory', '其他': 'other',
-            }
-            argv = ['--game-dir', psv, '--out', target, '--groups', group_map.get(grp2.get(), 'all')]
-            if not png2.get():
-                argv.append('--no-png')
-            if cont2.get():
-                argv.append('--contact')
-            tga_defaults.update({'psv': psv, 'out': target, 'groups': grp2.get(), 'png': bool(png2.get()), 'contact': bool(cont2.get())})
-            persist_settings()
-            win.destroy()
-            busy['v'] = True
-            start_btn.config(state='disabled')
-            unpack_btn.config(state='disabled')
-            restore_btn.config(state='disabled')
-            status_var.set('TGA 解包中…')
-            log.delete('1.0', 'end')
-            threading.Thread(target=unpack_worker, args=(argv, target), daemon=True).start()
-
-        wbar = ttk.Frame(wf)
-        wbar.grid(row=6, column=0, columnspan=3, sticky='e', pady=(6, 0))
-        ttk.Button(wbar, text='取消', command=win.destroy).pack(side='right', padx=2)
-        ttk.Button(wbar, text='开始解包', command=start_unpack).pack(side='right', padx=2)
-
     def start():
         if busy['v']:
             return
@@ -648,7 +528,6 @@ def run_gui():
         persist_settings()
         busy['v'] = True
         start_btn.config(state='disabled')
-        unpack_btn.config(state='disabled')
         restore_btn.config(state='disabled')
         status_var.set('生成中…（完整构建通常 1–2 分钟）')
         log.delete('1.0', 'end')

@@ -9,3 +9,6 @@ patch/
 dist/*.rar
 
 font_config.json
+
+/tools/unpack_tga_assets.py
+/engine/tga_unpack.py

@@ -18,7 +18,6 @@
 - `nameplates.csv`：**外置姓名牌 CSV**（`日文名,中文译名,备注`），主程序/姓名牌管理器直接读写；不在 exe 内嵌
 - `font_config.json`：**本机字体路径配置，已加入 .gitignore，不随仓库公开**；首次使用请通过 GUI 字体选择器生成/修改
 - `nameplate_manager.py`：外置 CSV 姓名牌管理器（不依赖预翻译 DB）
-- `tools/unpack_tga_assets.py`：TGA 资源解包辅助工具
 - `dist/AlicePSVPatcher.exe`：独立分发版（GUI/CLI）
 - `docs/`：使用说明；历史文档在 `archive/legacy_20261224/`
 
@@ -92,6 +91,10 @@ GUI 的字体选择器已扩展为 8 组：
 ## 构建分发版
 
 运行项目根目录的 `build_exe.cmd`（等价于 PyInstaller onefile 构建），会生成 `dist/AlicePSVPatcher.exe` 并复制 `nameplates.csv`、`font_config.json`。分发时这两个文件必须与 exe 同目录；它们属于外置数据，不在 exe 内。
+
+## 本地辅助脚本（不随仓库/分发）
+
+TGA 资源解包工具作为本地单独脚本保留在本地工程中，已加入 `.gitignore`，不提交到仓库，也不打包进 exe。构建图片所需的 HKT 名称表读取已抽到 `engine/hkt_names.py`。
 
 ## 限制
 

@@ -519,7 +519,7 @@ def patch_tga_event_select(game_dir, out_dir, font_map, font_sel, progress=None,
     check_glyphs(FONT_MAP, ''.join(''.join(lines) for name, _, lines, _ in JP_ITEMS if name.startswith('map_btn')))
     check_glyphs(FONT_SEL, ''.join(''.join(lines) for name, _, lines, _ in JP_ITEMS if name.startswith('sel')))
     import qpk_codec
-    from tga_unpack import read_hkt_tga
+    from hkt_names import read_hkt_tga
     game = Path(game_dir)
     data_dir = game / 'DATA' if (game / 'DATA').is_dir() else game
     hkt = game / 'IDX' / 'DATA0.HKT'
