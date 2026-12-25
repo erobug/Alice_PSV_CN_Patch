@@ -11,7 +11,7 @@
 - 图片字体当前推荐：`img_map`/`img_sysmenu`/`img_common_rest` = 方正兰亭圆_GBK_中粗，`img_sel` = 方正粗圆_GBK，`img_eve` = 方正兰亭圆_GBK_粗，`img_notice` = SourceHanSansSC-Bold，`img_common` = 方正锐正圆 简 Bold，`img_eff` = 汉仪润圆-75W。
 - 强制开场声明：任何 UI 改动（TGA 资产包或 CSV 系统菜单描述）都会要求 `TGA_SCREEN_TITLE/caution` 自定义声明存在且哈希匹配；`patch-manifest.json` 记录 `opening_notice`，`verify_patch` 复核，缺失/哈希不符直接失败。
 - 文本字体当前推荐：思源黑体 SC Regular（a/c/d），强调/系统用 SourceHanSansSC-Bold（b/dbg/sys）。
-- 一键还原包含 **KS/GOF/TGA** 六类资源。
+- 一键还原包含 **KS/GOF/TGA/CSV** 八类资源。
 
 ## 项目结构
 
@@ -30,8 +30,8 @@
 2. 填写原版日版 PSV 目录（`ux0/app/PCSG00614`）、预翻译 sqlite、输出目录。
 3. 确认外置姓名牌 CSV（默认 exe 同目录 `nameplates.csv`）；可点“管理姓名牌…”编辑。
 4. 需要时点“字体选择…”；预设 **“Alice 当前推荐”** 即当前补丁实际使用的文本/图片字体。
-5. 点“开始生成”；可选生成后安装（自动备份原版 KS/GOF/TGA）。
-6. 需要回退时点“还原日版…”（恢复 KS/GOF/TGA）。
+5. 点“开始生成”；可选生成后安装（自动备份原版 KS/GOF/TGA/CSV）。
+6. 需要回退时点“还原日版…”（恢复 KS/GOF/TGA/CSV）。
 
 ## 使用（CLI）
 
@@ -51,7 +51,7 @@ AlicePSVPatcher.exe ^
 :: 仅管理姓名牌 CSV
 AlicePSVPatcher.exe --psv "<PSV>" --name-csv "<nameplates.csv>" --manage-names
 
-:: 还原原版 KS/GOF/TGA
+:: 还原原版 KS/GOF/TGA/CSV
 AlicePSVPatcher.exe --psv "<PSV>" --restore-originals --backup-dir "<backup_original>"
 
 :: 文本 CSV 编辑/回填

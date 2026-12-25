@@ -92,7 +92,7 @@ def install(out, psv, log=print):
 
 
 def restore_originals(backup, psv, log=print):
-    """Restore original KS/GOF/TGA files from a backup_original directory into the PSV dir."""
+    """Restore original KS/GOF/TGA/CSV files from a backup_original directory into the PSV dir."""
     b = Path(backup)
     p = Path(psv)
     data = p / 'DATA' if (p / 'DATA').is_dir() else p
@@ -139,9 +139,9 @@ def main(argv=None):
                     help='with --import-db-csv: write modified DB to this path (original stays untouched)')
     ap.add_argument('--manage-names', action='store_true',
                     help='open the standalone nameplate CSV manager window (needs --psv and optionally --name-csv)')
-    ap.add_argument('--install', action='store_true', help='copy generated KS/GOF/TGA files into the PSV dir (backup original first)')
+    ap.add_argument('--install', action='store_true', help='copy generated KS/GOF/TGA/CSV files into the PSV dir (backup original first)')
     ap.add_argument('--restore-originals', action='store_true',
-                    help='restore original KS/GOF/TGA files into --psv from --backup-dir or --out/backup_original')
+                    help='restore original KS/GOF/TGA/CSV files into --psv from --backup-dir or --out/backup_original')
     ap.add_argument('--backup-dir', default=None, help='backup_original directory for --restore-originals (default: --out/backup_original)')
     ap.add_argument('--out', default=None, help='output directory')
     args = ap.parse_args(argv)
@@ -420,7 +420,7 @@ def run_gui():
     ttk.Button(nm_btns, text='浏览…', width=7).pack(side='left')
     ttk.Button(nm_btns, text='管理姓名牌…', width=12).pack(side='left', padx=(2, 0))
     ttk.Checkbutton(frm, text='统一中文字体（重绘译文用字）', variable=unify_var).grid(row=6, column=0, sticky='w', padx=4, pady=2)
-    ttk.Checkbutton(frm, text='生成后安装到 PSV 目录（自动备份原版 KS/GOF/TGA）', variable=install_var).grid(row=6, column=1, sticky='w', padx=4, pady=2)
+    ttk.Checkbutton(frm, text='生成后安装到 PSV 目录（自动备份原版 KS/GOF/TGA/CSV）', variable=install_var).grid(row=6, column=1, sticky='w', padx=4, pady=2)
     trans_btns = ttk.Frame(frm)
     trans_btns.grid(row=7, column=0, columnspan=3, sticky='w', padx=4, pady=2)
     ttk.Label(trans_btns, text='CSV 编辑：').pack(side='left')
@@ -531,14 +531,14 @@ def run_gui():
         if missing:
             messagebox.showerror('备份不完整', '备份目录缺少：' + '、'.join(missing))
             return
-        if not messagebox.askyesno('确认还原日版', '将从以下备份恢复原版 KS/GOF/TGA/CSV：\n%s\n\n目标 PSV 目录：\n%s\n\n当前游戏目录中的 KS/GOF/TGA 将被覆盖。继续？' % (backup, psv)):
+        if not messagebox.askyesno('确认还原日版', '将从以下备份恢复原版 KS/GOF/TGA/CSV：\n%s\n\n目标 PSV 目录：\n%s\n\n当前游戏目录中的 KS/GOF/TGA/CSV 将被覆盖。继续？' % (backup, psv)):
             return
         try:
             logs = []
             restore_originals(backup, psv, log=lambda m: logs.append(m))
             append_log('\n'.join(logs) + '\n')
-            status_var.set('已还原日版 KS/GOF/TGA')
-            messagebox.showinfo('还原完成', '已用原版备份恢复 KS/GOF/TGA：\n' + psv)
+            status_var.set('已还原日版 KS/GOF/TGA/CSV')
+            messagebox.showinfo('还原完成', '已用原版备份恢复 KS/GOF/TGA/CSV：\n' + psv)
         except Exception as e:
             messagebox.showerror('还原失败', str(e))
 
