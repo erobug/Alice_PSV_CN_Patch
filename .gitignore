@@ -20,3 +20,4 @@ backup_original/
 patch-manifest.json
 .gemini/
 tga_preview/
+build_exe.cmd
