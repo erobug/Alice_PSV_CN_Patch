@@ -14,20 +14,20 @@ from pathlib import Path
 FONT_DIR = Path(os.environ.get('WINDIR') or 'C:/Windows') / 'Fonts'
 FAMILIES = ['a', 'b', 'c', 'd', 'dbg', 'sys', 'img_map', 'img_sel', 'img_eve', 'img_notice', 'img_sysmenu', 'img_common', 'img_common_rest', 'img_eff']
 FAMILY_LABELS = {
-    'a': '正文 A（常规/Medium）',
-    'b': '正文 B（强调/SemiBold）',
-    'c': '正文 C（Regular）',
-    'd': '正文 D（Medium）',
-    'dbg': '调试字体 dbg',
-    'sys': '系统字体 sys',
-    'img_map': '图片字体·地图按钮（圆体）',
-    'img_sel': '图片字体·选项卡（圆体）',
-    'img_eve': '图片字体·eye_eve 结局标题（圆体粗）',
-    'img_notice': '图片字体·开场声明 caution',
-    'img_sysmenu': '图片字体·系统菜单（圆体中粗）',
-    'img_common': '图片字体·共通界面标题（锐正圆）',
-    'img_common_rest': '图片字体·共通界面正文（兰亭圆）',
-    'img_eff': '图片字体·eff_text（润圆）',
+    'a': '正文 A（思源黑体 SC Regular / SourceHanSansSC-Regular.otf）',
+    'b': '正文 B（思源黑体 SC Bold / SourceHanSansSC-Bold.otf）',
+    'c': '正文 C（思源黑体 SC Regular / SourceHanSansSC-Regular.otf）',
+    'd': '正文 D（思源黑体 SC Regular / SourceHanSansSC-Regular.otf）',
+    'dbg': '调试字体 dbg（思源黑体 SC Bold / SourceHanSansSC-Bold.otf）',
+    'sys': '系统字体 sys（思源黑体 SC Bold / SourceHanSansSC-Bold.otf）',
+    'img_map': '图片字体·地图按钮（方正兰亭圆 中粗 / 方正兰亭圆_GBK_中粗.ttf）',
+    'img_sel': '图片字体·选项卡（方正粗圆 / 方正粗圆_GBK.OTF）',
+    'img_eve': '图片字体·eye_eve 结局标题（方正兰亭圆 粗 / 方正兰亭圆_GBK_粗.ttf）',
+    'img_notice': '图片字体·开场声明 caution（思源黑体 SC Bold / SourceHanSansSC-Bold.otf）',
+    'img_sysmenu': '图片字体·系统菜单（方正兰亭圆 中粗 / 方正兰亭圆_GBK_中粗.ttf）',
+    'img_common': '图片字体·共通界面标题（方正锐正圆 简 Bold / 方正锐正圆 简 Bold.OTF）',
+    'img_common_rest': '图片字体·共通界面正文（方正兰亭圆 中粗 / 方正兰亭圆_GBK_中粗.ttf）',
+    'img_eff': '图片字体·eff_text（汉仪润圆 75W / 汉仪润圆-75W.ttf）',
 }
 
 DEFAULT_CHOICES = {

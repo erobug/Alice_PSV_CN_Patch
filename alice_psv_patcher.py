@@ -81,7 +81,7 @@ def install(out, psv, log=print):
     data.mkdir(parents=True, exist_ok=True)
     backup = out / 'backup_original'
     backup.mkdir(parents=True, exist_ok=True)
-    names = ['KS.QPI', 'KS.QPK', 'GOF.QPI', 'GOF.QPK', 'TGA.QPI', 'TGA.QPK']
+    names = ['KS.QPI', 'KS.QPK', 'GOF.QPI', 'GOF.QPK', 'TGA.QPI', 'TGA.QPK', 'CSV.QPI', 'CSV.QPK']
     for name in names:
         src = out / 'DATA' / name
         dst = data / name
@@ -96,7 +96,7 @@ def restore_originals(backup, psv, log=print):
     b = Path(backup)
     p = Path(psv)
     data = p / 'DATA' if (p / 'DATA').is_dir() else p
-    names = ['KS.QPI', 'KS.QPK', 'GOF.QPI', 'GOF.QPK', 'TGA.QPI', 'TGA.QPK']
+    names = ['KS.QPI', 'KS.QPK', 'GOF.QPI', 'GOF.QPK', 'TGA.QPI', 'TGA.QPK', 'CSV.QPI', 'CSV.QPK']
     if b.resolve() == data.resolve():
         raise ValueError('backup directory and target PSV DATA directory are the same')
     missing = [n for n in names if not (b / n).is_file()]
@@ -527,11 +527,11 @@ def run_gui():
             if not picked:
                 return
             backup = Path(picked)
-        missing = [n for n in ('KS.QPI', 'KS.QPK', 'GOF.QPI', 'GOF.QPK', 'TGA.QPI', 'TGA.QPK') if not (backup / n).is_file()]
+        missing = [n for n in ('KS.QPI', 'KS.QPK', 'GOF.QPI', 'GOF.QPK', 'TGA.QPI', 'TGA.QPK', 'CSV.QPI', 'CSV.QPK') if not (backup / n).is_file()]
         if missing:
             messagebox.showerror('备份不完整', '备份目录缺少：' + '、'.join(missing))
             return
-        if not messagebox.askyesno('确认还原日版', '将从以下备份恢复原版 KS/GOF/TGA：\n%s\n\n目标 PSV 目录：\n%s\n\n当前游戏目录中的 KS/GOF/TGA 将被覆盖。继续？' % (backup, psv)):
+        if not messagebox.askyesno('确认还原日版', '将从以下备份恢复原版 KS/GOF/TGA/CSV：\n%s\n\n目标 PSV 目录：\n%s\n\n当前游戏目录中的 KS/GOF/TGA 将被覆盖。继续？' % (backup, psv)):
             return
         try:
             logs = []

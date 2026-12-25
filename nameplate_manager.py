@@ -13,6 +13,8 @@ for p in (ENGINE, HERE):
         sys.path.insert(0, str(p))
 
 HEADERS = ['日文名', '中文译名', '备注']
+# 开发测试脚本中的乱码占位名，正常游戏流程不使用，扫描时忽略。
+IGNORE_NAMES = {'難難難難難難難', '難難難', '名名名名名名'}
 NAME_KEYS = ('日文名', 'name', '日文', '原文', 'speaker')
 CN_KEYS = ('中文译名', 'cn', 'translation', '译文', '中文')
 
@@ -206,6 +208,8 @@ def run_manager(psv=None, name_csv_path=None, on_save=None):
             occ.clear(); occ.update(co)
             have = {r['name'] for r in rows}
             for name in co:
+                if name in IGNORE_NAMES:
+                    continue
                 if name not in have:
                     rows.append({'name': name, 'cn': '', 'note': ''})
             state['busy'] = False; scan_btn.config(state='normal')
