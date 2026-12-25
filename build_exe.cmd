@@ -7,5 +7,7 @@ if exist nameplates.csv copy /Y nameplates.csv dist\ >nul
 if exist font_config.json copy /Y font_config.json dist\ >nul
 if exist README.md copy /Y README.md dist\ >nul
 if exist NOTICE.md copy /Y NOTICE.md dist\ >nul
+if exist LICENSE_ncrsl_1_0_chs.md copy /Y LICENSE_ncrsl_1_0_chs.md dist\ >nul
+if exist LICENSE_ncrsl_1_0_english.md copy /Y LICENSE_ncrsl_1_0_english.md dist\ >nul
 if exist 使用说明.txt copy /Y 使用说明.txt dist\ >nul
 echo Build complete: dist\AlicePSVPatcher.exe

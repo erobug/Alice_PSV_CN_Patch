@@ -19,6 +19,7 @@
 - `engine/`：文本排版、GOF、QPK、TGA 图片渲染/打包、校验引擎
 - `nameplates.csv`：**外置姓名牌 CSV**（`日文名,中文译名,备注`），主程序/姓名牌管理器直接读写；不在 exe 内嵌
 - `font_config.json`：**本机字体路径配置，已加入 .gitignore，不随仓库公开**；首次使用请通过 GUI 字体选择器生成/修改
+- `LICENSE_ncrsl_1_0_chs.md` / `LICENSE_ncrsl_1_0_english.md`：项目许可证（NCRSL 1.0，中文正式文本 / English translation）
 - `engine/tga_render/`：图片渲染脚本与译文 CSV（只含代码/数据，不含图片）；`tga_extra.py` 在临时目录解包原版 TGA、重建无字底板并执行这些脚本。
 - `nameplate_manager.py`：外置 CSV 姓名牌管理器（不依赖预翻译 DB）
 - `dist/AlicePSVPatcher.exe`：独立分发版（GUI/CLI）
@@ -98,6 +99,22 @@ GUI 的字体选择器已扩展为 8 组：
 ## 本地辅助脚本（不随仓库/分发）
 
 TGA 资源解包工具作为本地单独脚本保留在本地工程中，已加入 `.gitignore`，不提交到仓库，也不打包进 exe。构建图片所需的 HKT 名称表读取已抽到 `engine/hkt_names.py`。
+
+## 许可证
+
+本项目代码、构建脚本、文档及随附的译文/姓名牌 CSV 采用 **非商业互惠源码许可证（NCRSL）1.0**：
+
+- 中文正式文本：[LICENSE_ncrsl_1_0_chs.md](LICENSE_ncrsl_1_0_chs.md)
+- English translation: [LICENSE_ncrsl_1_0_english.md](LICENSE_ncrsl_1_0_english.md)
+- 两个语言版本不一致时，以中文正式文本为准。
+
+NCRSL 1.0 是**源码可见许可证（Source-Available License）**，不是 OSI 开源许可证：
+
+- 仅允许非商业使用、复制、修改和分发。
+- 分发时必须提供完整对应源码与许可证副本，并在分发内容中保留本许可证文本。
+- 修改版本和衍生作品必须继续按 NCRSL 1.0 许可。
+- 商业使用必须事先取得版权持有人另行签署的书面商业许可。
+- 游戏素材、第三方依赖与字体分别受其自身许可证约束。
 
 ## 限制
 
