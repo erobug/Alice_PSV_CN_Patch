@@ -5,11 +5,9 @@
 
 ## 当前状态
 
-- 文本：第二轮风格润色已合并到最终 DB；构建校验 `layout ok=88809 failures=0`、`verify: True`。
 - 图片：`TGA_EVENT_SELECT` 的 23 张日文图片按已验收的 Round 1 标准程序化重绘（圆体、内框清理、固定字号、颜色匹配原图）；英文 `sel05`–`sel12` 保持原样。
 - 图片：系统菜单、共通界面、标题 caution、地图提示、eff_text、eye_eve 等全部从原版 TGA + 字体 + 程序化无字底板现场生成；exe 不内嵌任何图片文件。
 - 图片字体当前推荐：`img_map`/`img_sysmenu`/`img_common_rest` = 方正兰亭圆_GBK_中粗，`img_sel` = 方正粗圆_GBK，`img_eve` = 方正兰亭圆_GBK_粗，`img_notice` = SourceHanSansSC-Bold，`img_common` = 方正锐正圆 简 Bold，`img_eff` = 汉仪润圆-75W，`img_map_prompt` = 方正准圆_GBK。
-- 强制开场声明：任何 UI 改动（TGA 资产包或 CSV 系统菜单描述）都会要求 `TGA_SCREEN_TITLE/caution` 自定义声明存在且哈希匹配；`patch-manifest.json` 记录 `opening_notice`，`verify_patch` 复核，缺失/哈希不符直接失败。
 - 文本字体当前推荐：思源黑体 SC Regular（a/c/d），强调/系统用 SourceHanSansSC-Bold（b/dbg/sys）。
 - 一键还原包含 **KS/GOF/TGA/CSV** 八类资源。
 
@@ -91,14 +89,6 @@ GUI 的字体选择器已扩展为 8 组：
 - 不调用任何图片生成模型；不预置中文 TGA 图片资源。
 - `sel05`–`sel12` 英文角色名、`sel_kidoku`、所有 `*_mask` 保持原字节。
 - 输出目录下的 `tga_preview/` 可用于检查生成图片；`reports/tga-report.json` 记录哈希与验证结果。
-
-## 构建分发版
-
-运行项目根目录的 `build_exe.cmd`（等价于 PyInstaller onefile 构建），会生成 `dist/AlicePSVPatcher.exe` 并复制 `nameplates.csv`、`font_config.json`。分发时这两个文件必须与 exe 同目录；它们属于外置数据，不在 exe 内。
-
-## 本地辅助脚本（不随仓库/分发）
-
-TGA 资源解包工具作为本地单独脚本保留在本地工程中，已加入 `.gitignore`，不提交到仓库，也不打包进 exe。构建图片所需的 HKT 名称表读取已抽到 `engine/hkt_names.py`。
 
 ## 许可证
 
