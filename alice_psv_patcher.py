@@ -307,7 +307,6 @@ def main(argv=None, log=print):
 
     log('=== Alice PSV 汉化补丁生成器 ===')
     log('title_id: %s | name_csv: %s' % (bp.GAME_TITLE_ID, name_csv))
-    log('player: %s -> %s | family: %s -> %s' % (bp.PRETRANS_PLAYER, bp.PRETRANS_PLAYER_CN, bp.PRETRANS_FAMILY, bp.PRETRANS_FAMILY_CN))
     log('fonts: %s' % ({k: Path(v).name for k, v in sorted(font_cfg.items())},))
     t0 = time.time()
     meta = bp.build(psv=str(args.psv), out=str(out), pretrans=str(args.pretrans), progress=log)
@@ -588,7 +587,7 @@ def run_gui():
             argv.append('--install')
         persist_settings()
         set_busy(True)
-        status_var.set('生成中…（完整构建通常 1–2 分钟）')
+        status_var.set('生成中…（完整构建通常 3–4 分钟）')
         log.delete('1.0', 'end')
         threading.Thread(target=worker, args=(argv,), daemon=True).start()
 
