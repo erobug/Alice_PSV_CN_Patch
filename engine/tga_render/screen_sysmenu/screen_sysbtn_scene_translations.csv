@@ -1,0 +1,4 @@
+﻿image,index,chinese,top_x,top_y,bottom_x,bottom_y,top_style,bottom_style,bg
+sys_btn01_scene.tga,1676,存档,263.0,26.5,263.0,84.5,pink_white,pink_white,transparent
+sys_btn02_scene.tga,1678,读取,264.5,26.5,264.5,84.5,pink_white,pink_white,transparent
+sys_btn05_scene.tga,1682,停止回想,249.8,26.5,249.8,84.5,dark_pink,pink_white,clean_btn01_05.png

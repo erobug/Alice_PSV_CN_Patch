@@ -1,0 +1,8 @@
+﻿image,index,japanese,chinese,font_size,style,background,layout
+dlog_btn_n.tga,1634,いいえ,否,28,dlog_btn,transparent,two_state
+dlog_btn_y.tga,1636,はい,是,28,dlog_btn,transparent,two_state
+sys_name_ban01.tga,1653,主人公のファーストネームを入力してください。,请输入主人公的名字。,26,ban_orange,transparent,right
+sys_name_ban02.tga,1654,主人公のファミリーネームを入力してください。,请输入主人公的姓氏。,26,ban_orange,transparent,right
+sys_name_kaku.tga,1661,主人公の名前を決定します。,确定主人公的名字。,26,dark_white_outline,clean_bg_kaku.png,center
+sys_name_reject.tga,1665,署名完了,签名完成,26,reject_two_state,clean_bg_reject.png,two_state
+sys_name_bg2.tga,1656,背景をタップ[br]【うさぎ】をタップ[br]キーボードを隠す / 決定[br]名前 / 苗字を入力[br]デフォルト名を入力,点击背景[br]点击【兔子】[br]隐藏键盘 / 确定[br]输入名字 / 姓氏[br]输入默认名字,24,bg2_instructions,clean_bg_bg2.png,bg2

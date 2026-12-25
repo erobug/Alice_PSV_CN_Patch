@@ -1,9 +1,7 @@
 @echo off
 setlocal
-set PACK_ARG=
-if exist tga_pack\manifest.csv set PACK_ARG=--add-data "tga_pack;tga_pack"
 cd /d "%~dp0"
-python -m PyInstaller --noconfirm --clean --onefile --console --name AlicePSVPatcher --distpath dist --workpath build/pyinstaller --specpath . --paths engine --add-data "profiles/alice.json;profiles" --hidden-import ce_akb --hidden-import ce_gof --hidden-import ce_layout --hidden-import ce_matching --hidden-import ce_native --hidden-import ce_pretrans --hidden-import ce_transport --hidden-import db_csv --hidden-import scene_csv --hidden-import font_picker --hidden-import nameplate_csv --hidden-import nameplate_miner --hidden-import nameplate_manager --hidden-import verify_patch --hidden-import qpk --hidden-import qpk_codec --hidden-import hkt_names --hidden-import tga_select --hidden-import tga_pack --hidden-import tga_notice --hidden-import xp3_read %PACK_ARG% alice_psv_patcher.py
+python -m PyInstaller --noconfirm --clean --onefile --console --name AlicePSVPatcher --distpath dist --workpath build/pyinstaller --specpath . --paths engine --add-data "profiles/alice.json;profiles" --add-data "engine/tga_render;tga_render" --hidden-import ce_akb --hidden-import ce_gof --hidden-import ce_layout --hidden-import ce_matching --hidden-import ce_native --hidden-import ce_pretrans --hidden-import ce_transport --hidden-import db_csv --hidden-import scene_csv --hidden-import font_picker --hidden-import nameplate_csv --hidden-import nameplate_miner --hidden-import nameplate_manager --hidden-import verify_patch --hidden-import qpk --hidden-import qpk_codec --hidden-import hkt_names --hidden-import tga_select --hidden-import tga_extra --hidden-import tga_notice --hidden-import tga_map_prompt --hidden-import cv2 --hidden-import xp3_read alice_psv_patcher.py
 if errorlevel 1 exit /b 1
 if exist nameplates.csv copy /Y nameplates.csv dist\ >nul
 if exist font_config.json copy /Y font_config.json dist\ >nul

@@ -7,8 +7,8 @@
 
 - 文本：第二轮风格润色已合并到最终 DB；构建校验 `layout ok=88809 failures=0`、`verify: True`。
 - 图片：`TGA_EVENT_SELECT` 的 23 张日文图片按已验收的 Round 1 标准程序化重绘（圆体、内框清理、固定字号、颜色匹配原图）；英文 `sel05`–`sel12` 保持原样。
-- 图片：系统菜单、共通界面、标题 caution、地图提示、eff_text、eye_eve 等已定稿图片内嵌在分发 exe 中；本地不保留 `tga_pack` 目录。
-- 图片字体当前推荐：`img_map`/`img_sysmenu`/`img_common_rest` = 方正兰亭圆_GBK_中粗，`img_sel` = 方正粗圆_GBK，`img_eve` = 方正兰亭圆_GBK_粗，`img_notice` = SourceHanSansSC-Bold，`img_common` = 方正锐正圆 简 Bold，`img_eff` = 汉仪润圆-75W。
+- 图片：系统菜单、共通界面、标题 caution、地图提示、eff_text、eye_eve 等全部从原版 TGA + 字体 + 程序化无字底板现场生成；exe 不内嵌任何图片文件。
+- 图片字体当前推荐：`img_map`/`img_sysmenu`/`img_common_rest` = 方正兰亭圆_GBK_中粗，`img_sel` = 方正粗圆_GBK，`img_eve` = 方正兰亭圆_GBK_粗，`img_notice` = SourceHanSansSC-Bold，`img_common` = 方正锐正圆 简 Bold，`img_eff` = 汉仪润圆-75W，`img_map_prompt` = 方正准圆_GBK。
 - 强制开场声明：任何 UI 改动（TGA 资产包或 CSV 系统菜单描述）都会要求 `TGA_SCREEN_TITLE/caution` 自定义声明存在且哈希匹配；`patch-manifest.json` 记录 `opening_notice`，`verify_patch` 复核，缺失/哈希不符直接失败。
 - 文本字体当前推荐：思源黑体 SC Regular（a/c/d），强调/系统用 SourceHanSansSC-Bold（b/dbg/sys）。
 - 一键还原包含 **KS/GOF/TGA/CSV** 八类资源。
@@ -19,7 +19,7 @@
 - `engine/`：文本排版、GOF、QPK、TGA 图片渲染/打包、校验引擎
 - `nameplates.csv`：**外置姓名牌 CSV**（`日文名,中文译名,备注`），主程序/姓名牌管理器直接读写；不在 exe 内嵌
 - `font_config.json`：**本机字体路径配置，已加入 .gitignore，不随仓库公开**；首次使用请通过 GUI 字体选择器生成/修改
-- `tga_pack/`：仅作为构建时输入，**不随仓库/本地分发保留**；最终资源内嵌于 exe。
+- `engine/tga_render/`：图片渲染脚本与译文 CSV（只含代码/数据，不含图片）；`tga_extra.py` 在临时目录解包原版 TGA、重建无字底板并执行这些脚本。
 - `nameplate_manager.py`：外置 CSV 姓名牌管理器（不依赖预翻译 DB）
 - `dist/AlicePSVPatcher.exe`：独立分发版（GUI/CLI）
 - `docs/`：使用说明；历史文档在 `archive/legacy_20261224/`

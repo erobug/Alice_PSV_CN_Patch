@@ -6,7 +6,11 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import qpk_codec
 from hkt_names import read_hkt_tga
-from tga_pack import NOTICE_CATEGORY, NOTICE_NAME, NOTICE_TEXT
+NOTICE_CATEGORY = 'TGA_SCREEN_TITLE'
+NOTICE_NAME = 'caution'
+NOTICE_TEXT = ('本补丁已在 GitHub 免费公开发布。\n'
+               '如果有人向你收费出售本补丁，那么你被骗了。\n'
+               '如果你明明可以从公开仓库获取，却选择从封闭社区获取——shame on you.')
 
 W, H = 960, 545
 SS = 2

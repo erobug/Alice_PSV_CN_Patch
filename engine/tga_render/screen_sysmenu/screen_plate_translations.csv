@@ -1,0 +1,6 @@
+﻿image,index,item_centers,chinese,font_size
+sys_plate_kidoku.tga,1709,171|461,更改显示|不更改显示,26
+sys_plate_onoff.tga,1710,171|461,开|关,26
+sys_plate_skip.tga,1713,171|461,仅已读|全部,26
+sys_plate_speed.tga,1714,99|244|389|534,慢|普通|快|全部显示,26
+sys_plate_tuuka.tga,1715,171|461,继续|不继续,26

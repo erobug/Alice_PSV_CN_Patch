@@ -1,0 +1,13 @@
+﻿image,index,japanese,chinese,font_size_top,font_size_bottom
+sys_btn_bgm.tga,1688,BGM,BGM,28,28
+sys_btn_face.tga,1689,主人公の表情,主人公的表情,28,28
+sys_btn_font.tga,1690,表示フォント,显示字体,28,28
+sys_btn_kidoku.tga,1691,既読選択肢,已读选项,28,28
+sys_btn_love.tga,1692,好感度アニメ,好感度动画,28,28
+sys_btn_page.tga,1693,自動ページ送り,自动翻页,28,28
+sys_btn_se.tga,1694,効果音,音效,28,28
+sys_btn_skip.tga,1695,スキップ範囲,跳过范围,28,28
+sys_btn_speed.tga,1696,文字の表示速度,文字显示速度,28,28
+sys_btn_system.tga,1697,システム音,系统音,28,28
+sys_btn_tuuka.tga,1698,選択肢通過後,选项通过后,28,28
+sys_btn_voice.tga,1699,ボイス,语音,28,28

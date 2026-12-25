@@ -1,0 +1,11 @@
+﻿image,index,original,chinese,top_x,top_y,bottom_x,bottom_y,top_size,bottom_size,style,bg
+sys_btn01.tga,1675,セーブ,存档,263.8,26.5,263.8,84.0,26,26,btn_std,clean_btn01_05.png
+sys_btn02.tga,1677,ロード,读取,265.5,26.5,265.5,84.0,26,26,btn_std,clean_btn01_05.png
+sys_btn03.tga,1679,バックログ,历史记录,241.8,26.5,241.8,84.0,26,26,btn_std,clean_btn01_05.png
+sys_btn04.tga,1680,オプション,选项,243.0,26.5,243.0,84.0,26,26,btn_std,clean_btn01_05.png
+sys_btn05.tga,1681,タイトルへ,返回标题,242.0,26.5,242.0,84.0,26,26,btn_std,clean_btn01_05.png
+sys_btn06.tga,1683,文字設定,文字设置,51.5,19.5,51.5,47.5,22,22,btn_small,clean_btn06_10.png
+sys_btn07.tga,1684,画面設定,画面设置,51.5,19.5,51.5,47.5,22,22,btn_small,clean_btn06_10.png
+sys_btn08.tga,1685,スキップ,跳过,51.5,19.0,51.5,47.5,22,22,btn_small,clean_btn06_10.png
+sys_btn09.tga,1686,サウンド,声音,51.5,19.5,51.5,47.5,22,22,btn_small,clean_btn06_10.png
+sys_btn10.tga,1687,ボイス,语音,51.5,19.5,51.5,47.5,22,22,btn_small,clean_btn06_10.png

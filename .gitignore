@@ -14,3 +14,7 @@ font_config.json
 /engine/tga_unpack.py
 /tga_pack/
 /dist/tga_pack/
+DATA/
+reports/
+backup_original/
+patch-manifest.json

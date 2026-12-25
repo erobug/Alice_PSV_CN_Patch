@@ -1,0 +1,119 @@
+﻿filename,original,translation,note
+eye_eve_e01.png,BADEND ナイトメア,BADEND 奈特梅尔,已确认样例
+eye_eve_e03.png,DEADEND ビバルディ,DEADEND 维瓦尔第,
+eye_eve_e04.png,DEADEND 双子,DEADEND 双子,中日字形相同，纳入统一字体重绘；正文常用「双胞胎」，标题用「双子」更简洁
+eye_eve_e05.png,DEADEND 女王,DEADEND 女王,中日字形相同，纳入统一字体重绘
+eye_eve_e06.png,ナイトメアEND,奈特梅尔END,
+eye_eve_e07.png,ペーター&ナイトメアEND,彼得&奈特梅尔END,
+eye_eve_e08.png,ペーター&女王END,彼得&女王END,
+eye_eve_e09.png,ユリウス&エースEND,尤利乌斯&艾斯END,
+eye_eve_e10.png,ユリウス&ナイトメアEND,尤利乌斯&奈特梅尔END,
+eye_eve_e11.png,姉弟END,姐弟END,
+eye_eve_e12.png,帽子屋ファミリーEND,帽子屋家族END,
+eye_eve_e13.png,薔薇園END ブラッド,玫瑰园END 布拉德,DB主流译「玫瑰园」（亦可译「蔷薇园」）
+eye_eve_e14.png,薔薇園END 姉弟,玫瑰园END 姐弟,DB主流译「玫瑰园」（亦可译「蔷薇园」）
+eye_eve_e15.png,薔薇風呂END,玫瑰浴END,DB译「玫瑰浴」（亦可译「蔷薇浴」）
+eye_eve_e16.png,真相,真相,中日字形相同，纳入统一字体重绘
+eye_eve_o01.png,いつもいない門番,总是不在的门卫,已确认样例
+eye_eve_o02.png,お風呂 1,泡澡 1,亦可译「沐浴 1」或「浴室 1」
+eye_eve_o03.png,お風呂 2,泡澡 2,
+eye_eve_o04.png,お風呂 3,泡澡 3,
+eye_eve_o05.png,お風呂 4,泡澡 4,
+eye_eve_o06.png,エリオットとお風呂 1,和艾略特泡澡 1,
+eye_eve_o07.png,エリオットとお風呂 2,和艾略特泡澡 2,
+eye_eve_o08.png,双子とお風呂 1,和双子泡澡 1,
+eye_eve_o09.png,双子とお風呂 2,和双子泡澡 2,
+eye_eve_o10.png,エリオットとエース 1,艾略特与艾斯 1,
+eye_eve_o11.png,エリオットとエース 2,艾略特与艾斯 2,
+eye_eve_o12.png,エリオットとハートの兵士,艾略特与红心士兵,
+eye_eve_o13.png,エリオット&ブラッドの過去,艾略特&布拉德的过去,
+eye_eve_o14.png,エースとペーター 1,艾斯与彼得 1,
+eye_eve_o15.png,エースとペーター 2,艾斯与彼得 2,
+eye_eve_o16.png,エースと女王,艾斯与女王,
+eye_eve_o17.png,エース薄情,薄情的艾斯,亦可译「无情的艾斯」或直译「艾斯薄情」
+eye_eve_o18.png,オレンジ色のウサギ,橙色的兔子,
+eye_eve_o19.png,ゴーランドとブラッド 1,戈兰德与布拉德 1,
+eye_eve_o20.png,ゴーランドとブラッド 2,戈兰德与布拉德 2,
+eye_eve_o21.png,ゴーランドとブラッド 3,戈兰德与布拉德 3,
+eye_eve_o22.png,ゴーランドとボリス 1,戈兰德与鲍里斯 1,
+eye_eve_o23.png,ゴーランドとボリス 2,戈兰德与鲍里斯 2,
+eye_eve_o24.png,ゴーランドとボリス 3,戈兰德与鲍里斯 3,
+eye_eve_o25.png,ゴーランドとユリウス 1,戈兰德与尤利乌斯 1,
+eye_eve_o26.png,ゴーランドとユリウス 2,戈兰德与尤利乌斯 2,
+eye_eve_o27.png,ビバルディとブラッド,维瓦尔第与布拉德,
+eye_eve_o28.png,ブラッドとゴーランド 1,布拉德与戈兰德 1,
+eye_eve_o29.png,ブラッドとゴーランド 2,布拉德与戈兰德 2,
+eye_eve_o30.png,ブラッドとゴーランド 3,布拉德与戈兰德 3,
+eye_eve_o31.png,ブラッドとボリス 1,布拉德与鲍里斯 1,
+eye_eve_o32.png,ブラッドとボリス 2,布拉德与鲍里斯 2,
+eye_eve_o33.png,ブラッド&エリオットの過去,布拉德&艾略特的过去,
+eye_eve_o34.png,ペーターVSボリス,彼得VS鲍里斯,
+eye_eve_o35.png,ペーターVS双子,彼得VS双子,
+eye_eve_o36.png,ペーターと女王,彼得与女王,
+eye_eve_o37.png,ボリスとユリウス 1,鲍里斯与尤利乌斯 1,
+eye_eve_o38.png,ボリスとユリウス 2,鲍里斯与尤利乌斯 2,
+eye_eve_o39.png,ボリスと双子 1,鲍里斯与双子 1,
+eye_eve_o40.png,ボリスと双子 2,鲍里斯与双子 2,
+eye_eve_o41.png,ボリスと双子 3,鲍里斯与双子 3,
+eye_eve_o42.png,ボリスと双子 4,鲍里斯与双子 4,
+eye_eve_o43.png,ボリスと双子 5,鲍里斯与双子 5,
+eye_eve_o44.png,ユリウスVSゴーランド,尤利乌斯VS戈兰德,
+eye_eve_o45.png,ユリウスVSペーター,尤利乌斯VS彼得,
+eye_eve_o46.png,ユリウスとエース 1,尤利乌斯与艾斯 1,
+eye_eve_o47.png,ユリウスとエース 2,尤利乌斯与艾斯 2,
+eye_eve_o48.png,ユリウスとエース 3,尤利乌斯与艾斯 3,
+eye_eve_o49.png,ユリウスとゴーランド 1,尤利乌斯与戈兰德 1,
+eye_eve_o50.png,ユリウスとゴーランド 2,尤利乌斯与戈兰德 2,
+eye_eve_o51.png,ユリウスとゴーランド 3,尤利乌斯与戈兰德 3,
+eye_eve_o52.png,ユリウスと女王 1,尤利乌斯与女王 1,
+eye_eve_o53.png,ユリウスと女王 2,尤利乌斯与女王 2,
+eye_eve_o54.png,ユリウスと女王 3,尤利乌斯与女王 3,
+eye_eve_o55.png,双子とエース,双子与艾斯,
+eye_eve_o56.png,双子とボリス 1,双子与鲍里斯 1,
+eye_eve_o57.png,双子とボリス 2,双子与鲍里斯 2,
+eye_eve_o58.png,商談中 1,商谈中 1,
+eye_eve_o59.png,商談中 2,商谈中 2,
+eye_eve_o60.png,商談中 3,商谈中 3,
+eye_eve_o61.png,因縁の対決,宿怨对决,对应艾略特与尤利乌斯对峙；亦可译「宿命的对决」或「因缘对决」
+eye_eve_o62.png,女王とエース 1,女王与艾斯 1,
+eye_eve_o63.png,女王とエース 2,女王与艾斯 2,
+eye_eve_o64.png,女王とエース 3,女王与艾斯 3,
+eye_eve_o65.png,女王とエース 4,女王与艾斯 4,
+eye_eve_o66.png,女王とブラッド 1,女王与布拉德 1,
+eye_eve_o67.png,女王とブラッド 2,女王与布拉德 2,
+eye_eve_o68.png,女王とブラッド 3,女王与布拉德 3,
+eye_eve_o69.png,女王とブラッド 4,女王与布拉德 4,
+eye_eve_o70.png,女王とブラッド 5,女王与布拉德 5,
+eye_eve_o71.png,女王とブラッド 6・A,女王与布拉德 6・A,使用全角间隔号・
+eye_eve_o72.png,女王とブラッド 6・B,女王与布拉德 6・B,使用全角间隔号・
+eye_eve_o73.png,帽子屋ファミリー 1,帽子屋家族 1,
+eye_eve_o74.png,帽子屋ファミリー 2,帽子屋家族 2,
+eye_eve_o75.png,帽子屋ファミリー 3,帽子屋家族 3,
+eye_eve_o76.png,時計塔のエース 1,时钟塔的艾斯 1,
+eye_eve_o77.png,時計塔のエース 2,时钟塔的艾斯 2,
+eye_eve_o78.png,時計塔のエース 3,时钟塔的艾斯 3,
+eye_eve_o79.png,時計塔のエース 4,时钟塔的艾斯 4,
+eye_eve_o80.png,深夜のお茶会 1,深夜茶会 1,
+eye_eve_o81.png,深夜のお茶会 2,深夜茶会 2,
+eye_eve_o82.png,深夜のお茶会 3,深夜茶会 3,
+eye_eve_o83.png,皆でお風呂,大家一起泡澡,
+eye_eve_o84.png,真昼のお茶会 1,正午茶会 1,亦可译「白昼茶会 1」
+eye_eve_o85.png,真昼のお茶会 2,正午茶会 2,亦可译「白昼茶会 2」
+eye_eve_o86.png,舞踏会の後,舞会之后,
+eye_eve_o87.png,舞踏会の後の3人 1,舞会后的三人 1,原文作「3人 1」，译作「三人 1」避免数字相连
+eye_eve_o88.png,舞踏会の後の3人 2,舞会后的三人 2,同上
+eye_eve_o89.png,酔っぱらい 1,醉鬼 1,对应剧本drunked01-02，DB译「醉鬼」（亦可译「醉汉」）
+eye_eve_o90.png,酔っぱらい 2,醉鬼 2,
+eye_eve_o91.png,銃 1,枪 1,
+eye_eve_o92.png,銃 2,枪 2,
+eye_eve_o93.png,銃 3,枪 3,
+eye_eve_o94.png,門番とウサギ 1,门卫与兔子 1,
+eye_eve_o95.png,門番とウサギ 2,门卫与兔子 2,
+eye_eve_o96.png,門番とウサギ 3,门卫与兔子 3,
+eye_eve_o97.png,門番とウサギ 4,门卫与兔子 4,
+eye_eve_o98.png,エリオットとハートの城,艾略特与红心城,
+eye_eve_o99.png,金平糖 1,金平糖 1,中日字形相同，纳入统一字体重绘
+eye_eve_o100.png,金平糖 2,金平糖 2,中日字形相同，纳入统一字体重绘
+eye_eve_o101.png,金平糖 3,金平糖 3,中日字形相同，纳入统一字体重绘
+eye_eve_o102.png,金平糖 4,金平糖 4,中日字形相同，纳入统一字体重绘
+eye_eve_o103.png,金平糖 5,金平糖 5,中日字形相同，纳入统一字体重绘

@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 FONT_DIR = Path(os.environ.get('WINDIR') or 'C:/Windows') / 'Fonts'
-FAMILIES = ['a', 'b', 'c', 'd', 'dbg', 'sys', 'img_map', 'img_sel', 'img_eve', 'img_notice', 'img_sysmenu', 'img_common', 'img_common_rest', 'img_eff']
+FAMILIES = ['a', 'b', 'c', 'd', 'dbg', 'sys', 'img_map', 'img_sel', 'img_eve', 'img_notice', 'img_sysmenu', 'img_common', 'img_common_rest', 'img_eff', 'img_map_prompt']
 FAMILY_LABELS = {
     'a': '正文 A（思源黑体 SC Regular / SourceHanSansSC-Regular.otf）',
     'b': '正文 B（思源黑体 SC Bold / SourceHanSansSC-Bold.otf）',
@@ -28,6 +28,7 @@ FAMILY_LABELS = {
     'img_common': '图片字体·共通界面标题（方正锐正圆 简 Bold / 方正锐正圆 简 Bold.OTF）',
     'img_common_rest': '图片字体·共通界面正文（方正兰亭圆 中粗 / 方正兰亭圆_GBK_中粗.ttf）',
     'img_eff': '图片字体·eff_text（汉仪润圆 75W / 汉仪润圆-75W.ttf）',
+    'img_map_prompt': '图片字体·地图提示（方正准圆 / 方正准圆_GBK.ttf）',
 }
 
 DEFAULT_CHOICES = {
@@ -58,6 +59,7 @@ ALICE_RECOMMENDED = {
     'img_common': '方正锐正圆 简 Bold.OTF',
     'img_common_rest': '方正兰亭圆_GBK_中粗.ttf',
     'img_eff': '汉仪润圆-75W.ttf',
+    'img_map_prompt': '方正准圆_GBK.ttf',
 }
 
 
