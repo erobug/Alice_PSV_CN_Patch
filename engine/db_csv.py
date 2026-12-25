@@ -16,6 +16,7 @@ import shutil
 import sqlite3
 import time
 from pathlib import Path
+from urllib.parse import quote as _url_quote
 
 HEADERS = ['id', 'source', 'translation', 'origin']
 ID_KEYS = ('id', 'ID', '编号', '序号')
@@ -25,7 +26,8 @@ ORIGIN_KEYS = ('origin', '原始', '原件')
 
 
 def _connect_ro(db_path):
-    return sqlite3.connect('file:' + Path(db_path).as_posix() + '?mode=ro', uri=True)
+    uri = 'file:' + _url_quote(Path(db_path).resolve().as_posix(), safe=':/') + '?mode=ro'
+    return sqlite3.connect(uri, uri=True)
 
 
 def export_db_csv(db_path, csv_path):

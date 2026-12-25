@@ -8,7 +8,7 @@ HERE=Path(__file__).resolve().parent; ROOT=HERE.parent
 SRC=ROOT/'resource_unpack'/'icons_ui'/'TGA_SCREEN_SYSMENU'
 CSV=HERE/'screen_vname_translations.csv'
 CLEAN=HERE/'vname_clean_cha99.png'
-FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_SYSMENU') or r'E:\BDRIP\超级字体整合包 XZ\完整包\Founder Type（方正）\简繁\ttf\方正兰亭圆_GBK_中粗.ttf')
+FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_SYSMENU') or '')
 W,H=236,156
 
 def pixel_dark(p): return p[3]>=230 and p[0]<115 and p[1]<90 and p[2]<65 and p[0]>=p[1]>=p[2]
@@ -47,7 +47,7 @@ def main():
     ap=argparse.ArgumentParser(); ap.add_argument('--out',default=str(HERE/'out_vname')); ap.add_argument('--preview',default=str(HERE/'preview_vname')); a=ap.parse_args()
     out=Path(a.out); out.mkdir(parents=True,exist_ok=True); prev=Path(a.preview); prev.mkdir(parents=True,exist_ok=True)
     clean=Image.open(CLEAN).convert('RGBA'); clean.load()
-    lab=ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc',18)
+    lab=(ImageFont.load_default() if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' or not Path(r'C:\Windows\Fonts\msyh.ttc').exists() else ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc', 18))
     ft=ImageFont.truetype(str(FONT),26); fb=ImageFont.truetype(str(FONT),26)
     # low-coverage names: small clean rectangles cover the old text tails
     rects={
@@ -57,7 +57,7 @@ def main():
         'sys_vname_cha07':(116,222),
         'sys_vname_cha09':(126,213),
     }
-    for row in csv.DictReader(CSV.open(encoding='utf-8-sig')):
+    for row in csv.DictReader(CSV.read_text(encoding='utf-8-sig').splitlines()):
         stem=row['image'].replace('.tga',''); im=Image.open(SRC/(stem+'.png')).convert('RGBA')
         base=im.copy(); mt,mb=text_mask(im,3)
         # top black text (same size/location as the pink state), bottom pink gradient
@@ -126,6 +126,6 @@ def main():
             b=Image.new('RGBA',x.size,(40,40,40,255)); b.alpha_composite(x); return b.convert('RGB')
         d.text((6,4),stem+' ORIGINAL',fill=(255,220,80),font=lab); sheet.paste(flat(im),(10,26))
         d.text((6,H+36),stem+' CN',fill=(150,240,150),font=lab); sheet.paste(flat(imout),(10,H+58))
-        sheet.save(prev/(stem+'_preview.png')); print(stem)
+        (None if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' else sheet.save(prev/(stem+'_preview.png'))); print(stem)
     print('done ->',out)
 if __name__=='__main__': main()

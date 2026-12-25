@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 from sysbtn_draw import with_glow, grad_layer
 HERE=Path(__file__).resolve().parent; ROOT=HERE.parent
 SRC=ROOT/'resource_unpack'/'icons_ui'/'TGA_SCREEN_SYSMENU'/'sys_reset.png'
-FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_SYSMENU') or r'E:\BDRIP\超级字体整合包 XZ\完整包\Founder Type（方正）\简繁\ttf\方正兰亭圆_GBK_中粗.ttf')
+FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_SYSMENU') or '')
 
 def solid(w,h,text,font,left,cy,fill,stroke,sw=2):
     tmp=Image.new('RGBA',(w*2,h*2),(0,0,0,0)); d=ImageDraw.Draw(tmp)
@@ -27,11 +27,11 @@ def main():
     bot=with_glow(grad_layer(236,156,text,font,left=56,cy=135.0,top=(246,135,182),bottom=(180,0,62),stroke=(255,255,255),sw=2),radius=4.0,opacity=0.65,color=(255,255,255))
     im=Image.alpha_composite(base,top); im=Image.alpha_composite(im,bot)
     im.save(out/'sys_reset.png'); im.save(out/'sys_reset.tga',format='TGA',compression=None)
-    lab=ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc',18)
+    lab=(ImageFont.load_default() if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' or not Path(r'C:\Windows\Fonts\msyh.ttc').exists() else ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc', 18))
     sheet=Image.new('RGB',(256,156*2+70),(40,40,40)); d=ImageDraw.Draw(sheet)
     def flat(x):
         b=Image.new('RGBA',x.size,(40,40,40,255)); b.alpha_composite(x); return b.convert('RGB')
     d.text((6,4),'sys_reset ORIGINAL',fill=(255,220,80),font=lab); sheet.paste(flat(src),(10,26))
     d.text((6,190),'sys_reset CN',fill=(150,240,150),font=lab); sheet.paste(flat(im),(10,212))
-    sheet.save(prev/'sys_reset_preview.png'); print('done')
+    (None if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' else sheet.save(prev/'sys_reset_preview.png')); print('done')
 if __name__=='__main__': main()

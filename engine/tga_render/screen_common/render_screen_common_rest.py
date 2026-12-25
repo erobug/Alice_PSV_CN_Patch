@@ -9,7 +9,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 SRC = ROOT / 'resource_unpack' / 'icons_ui' / 'TGA_SCREEN_COMMON'
 DEFAULT_CSV = HERE / 'screen_common_rest_translations.csv'
-FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_COMMON_REST') or r'E:\BDRIP\超级字体整合包 XZ\完整包\Founder Type（方正）\简繁\ttf\方正兰亭圆_GBK_中粗.ttf')
+FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_COMMON_REST') or '')
 
 
 def split_lines(s):
@@ -100,7 +100,7 @@ def main():
     bg_cache = {}
     for p in ['clean_bg_kaku.png','clean_bg_reject.png','clean_bg_bg2.png']:
         bg_cache[p] = Image.open(HERE/p).convert('RGBA')
-    label = ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc', 18)
+    label = (ImageFont.load_default() if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' or not Path(r'C:\Windows\Fonts\msyh.ttc').exists() else ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc', 18))
     rows = list(csv.DictReader(Path(args.csv).open(encoding='utf-8-sig')))
     for row in rows:
         stem = row['image'].replace('.tga','')
@@ -111,7 +111,7 @@ def main():
         sheet = Image.new('RGB', (max(im.width,src.width)+20, im.height+src.height+80), (40,40,40)); d=ImageDraw.Draw(sheet)
         d.text((6,4), stem+' ORIGINAL', fill=(255,220,80), font=label); sheet.paste(_flat(src), (10,28))
         d.text((6,src.height+40), stem+' CN (FZ Lantingyuan)', fill=(150,240,150), font=label); sheet.paste(_flat(im), (10, src.height+64))
-        sheet.save(prev/(stem+'_preview.png'))
+        (None if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' else sheet.save(prev/(stem+'_preview.png')))
         print(stem, row['style'])
     print('done ->', out)
 

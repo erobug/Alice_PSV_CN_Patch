@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 SRC_DIR = ROOT / 'extract_tga'
 DEFAULT_CSV = HERE / 'eff_text_translations.csv'
-DEFAULT_FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_EFF') or r'E:\BDRIP\超级字体整合包 XZ\完整包\Hanyi Fonts（汉仪）\简繁\伪GBK\汉仪润圆-75W.ttf')
+DEFAULT_FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_EFF') or '')
 FONT_SIZE = 28
 SHADOW_DILATE = 3          # MaxFilter(3) = 1px spread
 SHADOW_BLUR = 8
@@ -118,7 +118,7 @@ def make_preview(original, rendered, out_path, label_font):
     d.text((8, y2), 'CN', fill=(160, 240, 160), font=label_font)
     sheet.paste(_comp(rendered), (12, y2 + 22))
     sheet = sheet.resize((sheet.width * 2, sheet.height * 2), Image.Resampling.LANCZOS)
-    sheet.save(out_path)
+    (None if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' else sheet.save(out_path))
 
 
 def _comp(im):
@@ -139,7 +139,7 @@ def main():
     if not font_path.exists():
         raise SystemExit('font not found: %s' % font_path)
     font = ImageFont.truetype(str(font_path), FONT_SIZE)
-    label_font = ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc', 16)
+    label_font = (ImageFont.load_default() if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' or not Path(r'C:\Windows\Fonts\msyh.ttc').exists() else ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc', 16))
     out = Path(args.out); out.mkdir(parents=True, exist_ok=True)
     preview = Path(args.preview); preview.mkdir(parents=True, exist_ok=True)
     rows = list(csv.DictReader(Path(args.csv).open(encoding='utf-8-sig')))

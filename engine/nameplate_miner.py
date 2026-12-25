@@ -19,6 +19,7 @@ import json
 import sqlite3
 import collections
 from pathlib import Path
+from urllib.parse import quote as _url_quote
 
 CJK_RUN_RE = re.compile(r'[\u4e00-\u9fff]+')
 QUOTES = [('\u300c', '\u300d'), ('\u300e', '\u300f'), ('\uff08', '\uff09'),
@@ -46,7 +47,8 @@ def norm(s):
 
 def load_db_rows(db_path, normalize_punct=False, max_rows=None):
     """Return (id, source, translation, norm_source, norm_translation) tuples."""
-    con = sqlite3.connect('file:' + Path(db_path).as_posix() + '?mode=ro', uri=True)
+    uri = 'file:' + _url_quote(Path(db_path).resolve().as_posix(), safe=':/') + '?mode=ro'
+    con = sqlite3.connect(uri, uri=True)
     try:
         sql = 'SELECT id, source, machineTrans FROM artificialtrans ORDER BY id'
         if max_rows:

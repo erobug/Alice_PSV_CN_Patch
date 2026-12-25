@@ -16,7 +16,7 @@ ROOT = HERE.parent
 SRC = ROOT / 'resource_unpack' / 'icons_ui' / 'TGA_SCREEN_COMMON'
 BG = HERE / 'clean_bg_726x214.png'
 DEFAULT_CSV = HERE / 'screen_common_726_translations.csv'
-DEFAULT_FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_COMMON') or r'E:\BDRIP\超级字体整合包 XZ\完整包\Hanyi Fonts（汉仪）\简繁\伪GBK\汉仪润圆-75W.ttf')
+DEFAULT_FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_COMMON') or '')
 STROKE = 2
 FILL_RGB = (50, 45, 20)
 STROKE_RGB = (255, 255, 255)
@@ -118,7 +118,7 @@ def main():
     prev_dir = Path(args.preview); prev_dir.mkdir(parents=True, exist_ok=True)
     rows = list(csv.DictReader(Path(args.csv).open(encoding='utf-8-sig')))
     only = {x.strip().replace('.tga','') for x in args.only.split(',') if x.strip()}
-    label_font = ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc', 20)
+    label_font = (ImageFont.load_default() if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' or not Path(r'C:\Windows\Fonts\msyh.ttc').exists() else ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc', 20))
     for row in rows:
         stem = row['image'].replace('.tga','')
         if only and stem not in only:
@@ -137,7 +137,7 @@ def main():
         sheet.paste(_flat(src_im), (10,30))
         sd.text((6,bg.height+40), 'CN (ruizhengyuan, clean bg)', fill=(150,240,150), font=label_font)
         sheet.paste(_flat(out), (10, bg.height+66))
-        sheet.save(prev_dir / (stem + '_preview.png'))
+        (None if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' else sheet.save(prev_dir / (stem + '_preview.png')))
         print(stem, 'size', size, 'lines', len(lines))
     print('done ->', out_dir)
 

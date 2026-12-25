@@ -12,6 +12,14 @@ import json
 from pathlib import Path
 
 FONT_DIR = Path(os.environ.get('WINDIR') or 'C:/Windows') / 'Fonts'
+IMAGE_FALLBACK_FONTS = (
+    'SourceHanSansSC-Bold.otf',
+    'SourceHanSansSC-Regular.otf',
+    'msyhbd.ttc',
+    'msyh.ttc',
+    'simhei.ttf',
+    'simsun.ttc',
+)
 FAMILIES = ['a', 'b', 'c', 'd', 'dbg', 'sys', 'img_map', 'img_sel', 'img_eve', 'img_notice', 'img_sysmenu', 'img_common', 'img_common_rest', 'img_eff', 'img_map_prompt']
 FAMILY_LABELS = {
     'a': '正文 A（思源黑体 SC Regular / SourceHanSansSC-Regular.otf）',
@@ -109,28 +117,49 @@ def validate_font(path):
         raise ValueError('font cannot render sample: %s (%s)' % (path, e))
 
 
-def normalize_config(cfg):
+def normalize_config(cfg, strict=True):
     out = {}
+    missing = {}
     for fam, val in (cfg or {}).items():
         if fam not in FAMILIES:
-            raise ValueError('unknown font family: %s (expected %s)' % (fam, '/'.join(FAMILIES)))
-        p = resolve_font(val)
-        if p:
-            validate_font(p)
-            out[fam] = p
-    return out
+            if strict:
+                raise ValueError('unknown font family: %s (expected %s)' % (fam, '/'.join(FAMILIES)))
+            continue
+        try:
+            p = resolve_font(val)
+            if p:
+                validate_font(p)
+                out[fam] = p
+        except Exception as e:
+            if strict:
+                raise
+            missing[fam] = str(e)
+    return out if strict else (out, missing)
 
 
-def load_config(path):
+def resolve_fallback_font(candidates=IMAGE_FALLBACK_FONTS):
+    """Find the first valid installed fallback CJK font on this machine."""
+    for name in candidates:
+        try:
+            p = resolve_font(name)
+            if p:
+                validate_font(p)
+                return p
+        except Exception:
+            continue
+    return None
+
+
+def load_config(path, strict=True):
     if not path:
-        return {}
+        return {} if strict else ({}, {})
     p = Path(path)
     if not p.exists():
-        return {}
+        return {} if strict else ({}, {})
     raw = json.loads(p.read_text(encoding='utf-8'))
     if not isinstance(raw, dict):
-        return {}
-    return normalize_config(raw)
+        return {} if strict else ({}, {})
+    return normalize_config(raw, strict=strict)
 
 
 def save_config(path, cfg):
@@ -195,6 +224,9 @@ def preset(name):
     out['b'] = str(bold_path.resolve())
     out['dbg'] = str(bold_path.resolve())
     out['sys'] = str(bold_path.resolve())
+    for fam in FAMILIES:
+        if fam.startswith('img_'):
+            out[fam] = str(bold_path.resolve())
     return out
 
 
@@ -236,12 +268,27 @@ def open_dialog(parent=None, current_path=None, default_dir=None):
         if name == '自选':
             return
         got = preset(name)
+        fallback_img = resolve_fallback_font() or ''
         if name in ('Alice 当前推荐', '当前补丁推荐'):
             for fam in FAMILIES:
-                vars_[fam].set(got.get(fam, ''))
+                val = got.get(fam, '')
+                if not val and fam.startswith('img_'):
+                    val = fallback_img
+                vars_[fam].set(val)
         else:
             for fam in ('a', 'b', 'c', 'd', 'dbg', 'sys'):
                 vars_[fam].set(got.get(fam, ''))
+            for fam in FAMILIES:
+                if fam.startswith('img_'):
+                    cur = vars_[fam].get().strip()
+                    cur_ok = False
+                    if cur:
+                        try:
+                            cur_ok = bool(resolve_font(cur))
+                        except Exception:
+                            cur_ok = False
+                    if not cur_ok:
+                        vars_[fam].set(got.get(fam, '') or fallback_img)
         update_preview()
 
     preset_box.bind('<<ComboboxSelected>>', apply_preset)

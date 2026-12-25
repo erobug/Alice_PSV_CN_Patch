@@ -12,6 +12,27 @@ from ce_layout import Metrics, layout_body, convert_select_word
 from ce_gof import GOF, build_font, verify_original_roundtrip, GOF_NAMES, GOF_SIZES
 from ce_akb import read_akb, rebuild as rebuild_akb, stats as akb_stats
 from ce_pretrans import build_mapping as build_pretrans_mapping, DEFAULT_PRETRANS
+from hkt_names import resolve_psv_dirs
+from tga_extra import CSV_TRANS
+
+
+def _require(cond, msg):
+    if not cond:
+        raise RuntimeError(str(msg))
+
+
+def _is_commented_line(text, pos):
+    ls = text.rfind('\n', 0, pos) + 1
+    return ';' in text[ls:pos]
+
+
+def _sanitize_nameplate(cn):
+    w = cn.replace('\r', '').replace('\n', '')
+    if '"' in w:
+        w = re.sub(r'"([^"]*)"', '\u201c\\1\u201d', w).replace('"', '\u201d')
+    if '[' in w or ']' in w:
+        raise ValueError('unsafe bracket character in nameplate translation: %r' % (cn,))
+    return w
 
 GAME_TITLE = '新装版ハートの国のアリス ～Wonderful Wonder World～'
 GAME_TITLE_ID = 'PCSG00614'
@@ -68,13 +89,13 @@ class Encoder:
 
 
 def apply_spans_text(text, spans):
-    """Return (new_text, expected_restored_text) given spans (start,end,old,new)."""
+    """Return new_text given spans (start,end,old,new)."""
     spans = sorted(spans, key=lambda x: x[0])
     cur = 0
     out = []
     for start, end, old, new in spans:
-        assert cur <= start <= end <= len(text), ('overlap', start, end, cur)
-        assert text[start:end] == old, ('source mismatch', repr(text[start:end])[:80], repr(old)[:80])
+        _require(cur <= start <= end <= len(text), ('overlap', start, end, cur))
+        _require(text[start:end] == old, ('source mismatch', repr(text[start:end])[:80], repr(old)[:80]))
         out.append(text[cur:start])
         out.append(new)
         cur = end
@@ -87,8 +108,7 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
     out = Path(out)
     (out / 'DATA').mkdir(parents=True, exist_ok=True)
     (out / 'reports').mkdir(parents=True, exist_ok=True)
-    psv = Path(psv)
-    data_dir = psv / 'DATA' if (psv / 'DATA').is_dir() else psv
+    _, data_dir, _ = resolve_psv_dirs(psv)
     nc = StandardCp932()
     if not pretrans:
         raise RuntimeError('pretranslation sqlite is required')
@@ -101,34 +121,35 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
     ks_entries = qpk_codec.parse(ks_idx, ks_qpk)
     ks_live = [e for e in ks_entries if e['live']]
     akb_entry = ks_live[0]
+    akb_info = read_akb(akb_entry['raw'])
+    akb_files = akb_info['files']
     script_entries = ks_live[1:]
+    _require(len(script_entries) == len(akb_files),
+             'KS script count %d != AKB file count %d' % (len(script_entries), len(akb_files)))
     psv_scripts = []
-    for e in script_entries:
+    for i, e in enumerate(script_entries):
         raw = e['raw']
         text = nc.decode(raw)
-        head = text.split('\r\n', 1)[0]
-        name = head[2:].strip() if head.startswith('; ') else head.strip()
-        if not name.endswith('.ks'):
-            name = name + '.ks'
+        name = akb_files[i]['name'] + '.ks'
         psv_scripts.append({'name': name, 'text': text, 'raw': raw, 'index': e['index']})
 
     if not ALLOW_PATCHED_SOURCE:
-        marker_chars = '从无这说时们为发爱丽谢对门见问题应该让给还进过种样东车书长乐买语认识请'
-        marker_counts = {}
-        total_marker = 0
+        hira = cjk = 0
         for sc in psv_scripts:
-            for ch in marker_chars:
-                n = sc['text'].count(ch)
-                if n:
-                    marker_counts[ch] = marker_counts.get(ch, 0) + n
-                    total_marker += n
-        if total_marker >= 50:
-            top = sorted(marker_counts.items(), key=lambda kv: -kv[1])[:8]
+            for m in MSG_RE.finditer(sc['text']):
+                for ch in m.group(2):
+                    o = ord(ch)
+                    if 0x3040 <= o <= 0x309F:
+                        hira += 1
+                    elif 0x4E00 <= o <= 0x9FFF:
+                        cjk += 1
+        hira_ratio = hira / max(1, hira + cjk)
+        if cjk >= 10000 and hira_ratio < 0.15:
             raise RuntimeError(
                 'source PSV DATA appears to be an already-patched Chinese build '
-                '(simplified-Chinese markers in KS scripts: %s); use the original Japanese PSV '
+                '(message hiragana ratio=%.2f%%, hiragana=%d, CJK/carrier=%d); use the original Japanese PSV '
                 'directory (or restore the original backup) and run again. '
-                'If this is intentional, pass --allow-patched-source.' % top)
+                'If this is intentional, pass --allow-patched-source.' % (hira_ratio * 100.0, hira, cjk))
 
     if pretrans:
         progress('[3/8] matching pretranslation database <-> PSV ...')
@@ -141,7 +162,8 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
         else:
             nm_override = None
         mapping, pretrans_report = build_pretrans_mapping(psv_scripts, pretrans, player_src=PRETRANS_PLAYER, family_src=PRETRANS_FAMILY, player_cn=PRETRANS_PLAYER_CN, family_cn=PRETRANS_FAMILY_CN, prefix_mode=PRETRANS_PREFIX_MODE, name_map_override=nm_override, normalize_punct=PRETRANS_NORMALIZE_PUNCT, nameplate_mode=PRETRANS_NAMEPLATE_MODE, nameplate_glossary=PRETRANS_NAMEPLATE_GLOSSARY)
-        name_map = mapping['name_map']
+        name_map = {k: _sanitize_nameplate(v) for k, v in mapping['name_map'].items()}
+        mapping['name_map'] = name_map
         (out / 'reports' / 'pretrans-report.json').write_text(json.dumps(pretrans_report, ensure_ascii=False, indent=2), encoding='utf-8')
         progress('      DB rows=%d used=%d unused=%d; messages=%d matched=%d; selects=%d matched=%d; names=%d' % (
             pretrans_report['rows_total'], pretrans_report['rows_used'], pretrans_report['rows_unused'],
@@ -154,12 +176,19 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
     tot, matched, kinds, st, sm, sk = count_final(mapping)
     progress('      PSV messages=%d matched=%d %s' % (tot, matched, dict(kinds)))
     progress('      PSV selects total=%d matched=%d %s' % (st, sm, dict(sk)))
-    (out / 'reports' / 'mapping.json').write_text(json.dumps(mapping, ensure_ascii=False), encoding='utf-8')
+    mapping_compact = {
+        'scripts': [{k: v for k, v in s.items() if k != 'text'} for s in mapping['scripts']],
+        'selects': mapping['selects'],
+        'name_map': mapping['name_map'],
+        'pretrans_report': mapping.get('pretrans_report'),
+    }
+    (out / 'reports' / 'mapping.json').write_text(json.dumps(mapping_compact, ensure_ascii=False), encoding='utf-8')
+    del mapping_compact
 
     progress('[4/8] computing transport map ...')
     q = qpk_codec.parse((data_dir / 'GOF.QPI').read_bytes(), (data_dir / 'GOF.QPK').read_bytes())
     gof_live = [e for e in q if e['live']]
-    assert len(gof_live) == len(GOF_NAMES), 'unexpected GOF count %d' % len(gof_live)
+    _require(len(gof_live) == len(GOF_NAMES), 'unexpected GOF count %d' % len(gof_live))
     gof_blobs = [e['raw'] for e in gof_live]
     verify_original_roundtrip(gof_blobs)
     gof_tables = {}
@@ -175,6 +204,12 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
             if e['live']:
                 psv_chars.update(e['raw'].decode('cp932'))
     required = required_chars_from_mapping(mapping, name_map=name_map)
+    # Include system-menu CSV UI descriptions so carriers and GOF glyphs are guaranteed
+    # even when the scenario pretranslation DB is edited or partial.
+    for _csv_cn in CSV_TRANS.values():
+        for _ch in _csv_cn:
+            if ord(_ch) >= 0x20 and not _ch.isspace():
+                required.add(_ch)
     if pretrans and pretrans_report:
         # [print firstname/familyname] expands at runtime; make sure the default
         # Chinese player/family names also get Chinese glyphs in the unified font.
@@ -205,14 +240,16 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
     for si, (sc, ment) in enumerate(zip(psv_scripts, mapping['scripts'])):
         text = sc['text']
         msgs = list(MSG_RE.finditer(text))
-        assert len(msgs) == len(ment['messages']), (sc['name'], 'message count mismatch')
+        _require(len(msgs) == len(ment['messages']), (sc['name'], 'message count mismatch'))
         sels = list(SEL_RE.finditer(text))
         sels_map = mapping['selects'][si]
-        assert len(sels) == len(sels_map['selects']), (sc['name'], 'select count mismatch')
+        _require(len(sels) == len(sels_map['selects']), (sc['name'], 'select count mismatch'))
         spans = []
         exp_entries = []
         for mi, (m, mr) in enumerate(zip(msgs, ment['messages'])):
-            assert m.group(2) == mr['psv_body'], (sc['name'], mi, 'body drift')
+            _require(m.group(2) == mr['psv_body'], (sc['name'], mi, 'body drift'))
+            if _is_commented_line(text, m.start()):
+                continue
             attrs_start, attrs_end = m.start(1), m.end(1)
             # speaker name translation (all messages)
             nm = re.search(r'(?i)\bname\s*=\s*"([^"]*)"', m.group(1))
@@ -251,7 +288,9 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
                                                                         'boundary_tiers': res.get('boundary_tiers', []), 'short_lines': res.get('short_lines', 0), 'semantic': res.get('semantic', False)}})
         # selects
         for si2, (smat, sr) in enumerate(zip(sels, sels_map['selects'])):
-            assert sr['word'] is None or smat.group(1) == sr['attrs'], (sc['name'], 'select drift')
+            _require(sr['word'] is None or smat.group(1) == sr['attrs'], (sc['name'], 'select drift'))
+            if _is_commented_line(text, smat.start()):
+                continue
             if sr['word'] is None or not sr['match']:
                 continue
             new_word = convert_select_word(sr['match']['cn'])
@@ -259,7 +298,7 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
                 sel_stats['unsafe_cn_select'] += 1
                 continue
             wm = WORD_RE.search(smat.group(1))
-            assert wm and wm.group(1) == sr['word']
+            _require(wm and wm.group(1) == sr['word'], (sc['name'], 'select word mismatch'))
             a = smat.start(1) + wm.start(1)
             b = smat.start(1) + wm.end(1)
             spans.append((a, b, wm.group(1), new_word))
@@ -270,15 +309,15 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
         # validate no overlap
         spans.sort(key=lambda x: x[0])
         for x, y in zip(spans, spans[1:]):
-            assert x[1] <= y[0], (sc['name'], 'overlapping spans', x, y)
+            _require(x[1] <= y[0], (sc['name'], 'overlapping spans', x, y))
         expected_text = apply_spans_text(text, spans)
         # encode each replacement and splice bytes
         offsets = [0]
         for ch in text:
             b = nc.encode_char(ch)
-            assert b is not None, ('original char not encodable', ch)
+            _require(b is not None, ('original char not encodable', ch))
             offsets.append(offsets[-1] + len(b))
-        assert offsets[-1] == len(sc['raw'])
+        _require(offsets[-1] == len(sc['raw']), (sc['name'], 'byte offset length mismatch'))
         new_blob = bytearray()
         cur = 0
         for start, end, old, new in spans:
@@ -288,7 +327,7 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
         new_blob.extend(sc['raw'][cur:])
         new_bytes = bytes(new_blob)
         restored = enc.decode_restore(new_bytes)
-        assert restored == expected_text, (sc['name'], 'roundtrip mismatch')
+        _require(restored == expected_text, (sc['name'], 'roundtrip mismatch'))
         new_scripts[sc['index']] = new_bytes
         expected_translations['scripts'].append({'name': sc['name'], 'qpi_index': sc['index'], 'text': expected_text})
         script_reports.append({'name': sc['name'], 'qpi_index': sc['index'], 'spans': len(spans),
@@ -298,6 +337,9 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
     if layout_failures:
         progress('      WARNING layout failures=%d (messages left Japanese)' % len(layout_failures))
     (out / 'reports' / 'layout-report.json').write_text(json.dumps({'engine': 'semantic' if pretrans else 'greedy', 'game': GAME_TITLE, 'title_id': GAME_TITLE_ID, 'stats': dict(layout_stats), 'failures': layout_failures, 'nameplate_counts': dict(name_used), 'select_stats': dict(sel_stats),}, ensure_ascii=False, indent=2), encoding='utf-8')
+    (out / 'reports' / 'expected-translations.json').write_text(json.dumps(expected_translations, ensure_ascii=False), encoding='utf-8')
+    # Release large text/mapping structures before font rendering and QPK packing
+    del mapping, expected_translations, psv_scripts, gof_tables, metrics, script_reports
 
     progress('[6/8] rebuilding AKB ...')
     orig_akb = akb_entry['raw']
@@ -330,18 +372,23 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
         font_reports.append(rep)
         progress('      %-12s +%d glyphs (%d unified existing; %d -> %d), %d -> %d bytes' % (GOF_NAMES[gi], rep['new_glyphs'], rep.get('unified_existing', 0), rep['old_count'], rep['new_count'], rep['old_size'], rep['new_size']))
     (out / 'reports' / 'font-build-report.json').write_text(json.dumps({'fonts': font_reports}, ensure_ascii=False, indent=2), encoding='utf-8')
+    del renderer, gof_blobs, q, gof_live
 
     progress('[8/8] rebuilding QPK/QPI archives ...')
+    changed_scripts_count = len(new_scripts)
     ks_repl = {akb_entry['index']: new_akb}
     ks_repl.update(new_scripts)
     new_ks_idx, new_ks_qpk, ks_rep = qpk_codec.build(ks_idx, ks_qpk, ks_repl)
+    del ks_repl, new_scripts, orig_scripts, script_entries, ks_entries, ks_live
     gof_idx = (data_dir / 'GOF.QPI').read_bytes()
     gof_qpk = (data_dir / 'GOF.QPK').read_bytes()
     new_gof_idx, new_gof_qpk, gof_rep = qpk_codec.build(gof_idx, gof_qpk, new_gof)
+    del new_gof, gof_idx, gof_qpk
     (out / 'DATA' / 'KS.QPI').write_bytes(new_ks_idx)
     (out / 'DATA' / 'KS.QPK').write_bytes(new_ks_qpk)
     (out / 'DATA' / 'GOF.QPI').write_bytes(new_gof_idx)
     (out / 'DATA' / 'GOF.QPK').write_bytes(new_gof_qpk)
+    del new_ks_idx, new_ks_qpk, new_gof_idx, new_gof_qpk
     # manifest/report
     meta = {
         'title': GAME_TITLE + ' PSV full pretranslation migration',
@@ -353,7 +400,7 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
                     'psv_selects_total': st, 'selects_matched': sm, 'select_kinds': dict(sk)},
         'transport': {'required': tr['required_count'], 'direct': tr['direct_count'], 'carriers': tr['carrier_count']},
         'layout': dict(layout_stats), 'layout_engine': 'semantic' if pretrans else 'greedy', 'layout_failures': len(layout_failures),
-        'changed_scripts': len(new_scripts), 'font_reports': font_reports,
+        'changed_scripts': changed_scripts_count, 'font_reports': font_reports,
         'akb': {k: akb_report[k] for k in ('source_akb_sha256', 'patched_akb_sha256', 'changed_byte_count', 'header_before', 'header_after')},
         'ks_report': ks_rep,
         'gof_report': gof_rep,
@@ -364,7 +411,6 @@ def build(psv=DEFAULT_PSV, out=DEFAULT_OUT, table=None, fuzzy=True, progress=pri
         'elapsed_seconds': round(time.time() - t0, 1),
     }
     (out / 'patch-manifest.json').write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding='utf-8')
-    (out / 'reports' / 'expected-translations.json').write_text(json.dumps(expected_translations, ensure_ascii=False), encoding='utf-8')
     progress('DONE in %.1fs -> %s' % (time.time() - t0, out))
     return meta
 

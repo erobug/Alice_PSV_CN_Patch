@@ -23,9 +23,11 @@ import shutil
 import sqlite3
 import time
 from pathlib import Path
+from urllib.parse import quote as _url_quote
 
 from ce_native import StandardCp932
-from ce_matching import load_psv_scripts
+from ce_akb import read_akb
+import qpk_codec
 from ce_pretrans import (build_mapping, load_rows, _candidates, MSG_RE, SEL_RE,
                          NAME_ATTR_RE, _norm_src)
 
@@ -53,7 +55,8 @@ def _psv_text(body):
 
 def _raw_db(db_path):
     """id -> (source, rengong) and list rows."""
-    usec = sqlite3.connect('file:' + Path(db_path).as_posix() + '?mode=ro', uri=True)
+    uri = 'file:' + _url_quote(Path(db_path).resolve().as_posix(), safe=':/') + '?mode=ro'
+    usec = sqlite3.connect(uri, uri=True)
     try:
         rows = usec.execute('SELECT id, source, machineTrans, origin FROM artificialtrans ORDER BY id').fetchall()
     finally:
@@ -69,6 +72,28 @@ def _raw_db(db_path):
     return rows, by_id
 
 
+def _load_psv_scripts_canonical(data_dir, nc):
+    """Load KS scripts using unique canonical AKB filenames (avoids duplicate comment headers)."""
+    entries = qpk_codec.parse((data_dir / 'KS.QPI').read_bytes(), (data_dir / 'KS.QPK').read_bytes())
+    live = [e for e in entries if e['live']]
+    akb = read_akb(live[0]['raw'])
+    script_entries = live[1:]
+    akb_files = akb['files']
+    out = []
+    for i, e in enumerate(script_entries):
+        raw = e['raw']
+        t = nc.decode(raw)
+        if i < len(akb_files):
+            name = akb_files[i]['name'] + '.ks'
+        else:
+            head = t.split('\r\n', 1)[0]
+            name = head[2:].strip() if head.startswith('; ') else head.strip()
+            if not name.endswith('.ks'):
+                name += '.ks'
+        out.append({'name': name, 'text': t, 'raw': raw, 'index': e['index']})
+    return out
+
+
 def export_scene_csv(psv, db_path, profile, csv_path):
     """Export PSV scripts as rows with speaker/voice and DB match columns."""
     psv_path = Path(psv)
@@ -76,7 +101,7 @@ def export_scene_csv(psv, db_path, profile, csv_path):
     if not (data_dir / 'KS.QPI').exists():
         raise FileNotFoundError('KS.QPI not found under: %s' % data_dir)
     nc = StandardCp932()
-    scripts = load_psv_scripts(data_dir, nc)
+    scripts = _load_psv_scripts_canonical(data_dir, nc)
     prof = profile or {}
     mapping, report = build_mapping(
         scripts, db_path,
@@ -101,7 +126,7 @@ def export_scene_csv(psv, db_path, profile, csv_path):
     with out.open('w', encoding='utf-8-sig', newline='') as f:
         w = csv.writer(f)
         w.writerow(HEADERS)
-        for sc, msc in zip(scripts, mapping['scripts']):
+        for si_script, (sc, msc) in enumerate(zip(scripts, mapping['scripts'])):
             text = sc['text']
             labels = [(m.start(), m.group(1).strip()) for m in LABEL_RE.finditer(text)]
 
@@ -147,12 +172,9 @@ def export_scene_csv(psv, db_path, profile, csv_path):
                     'translation': trans,
                     'status': 'matched' if db_id is not None else 'unmatched',
                 }))
-            # selects for this script
-            sel_meta = None
-            for sm in mapping.get('selects', []):
-                if sm.get('name') == sc['name']:
-                    sel_meta = sm
-                    break
+            # selects for this script (positional 1:1 with scripts, avoids duplicate-name collision)
+            sels_list = mapping.get('selects', [])
+            sel_meta = sels_list[si_script] if si_script < len(sels_list) else None
             if sel_meta:
                 for si, s in enumerate(sel_meta.get('selects', [])):
                     pos = s.get('psv_start', 0)
@@ -273,11 +295,12 @@ def import_scene_csv(csv_path, db_path, db_out=None, backup=True):
     updated = unchanged = inserted = updated_by_source = missing_in_db = 0
     inserted_sources = {}
     try:
-        db_rows = con.execute('SELECT id, source, machineTrans FROM artificialtrans').fetchall()
+        db_rows = con.execute('SELECT id, source, machineTrans FROM artificialtrans ORDER BY id').fetchall()
         source_to_id = {}
         for rid, src, mt in db_rows:
-            if src not in source_to_id:
-                source_to_id[src] = rid
+            norm_k = _norm_src(src)
+            if norm_k not in source_to_id:
+                source_to_id[norm_k] = rid
         changed = []
         # handle explicit db_id updates
         id_to_mt = {rid: mt for rid, src, mt in db_rows}
@@ -298,10 +321,11 @@ def import_scene_csv(csv_path, db_path, db_out=None, backup=True):
                 obj['rengong'] = tr
                 changed.append((json.dumps(obj, ensure_ascii=False), rid))
                 updated += 1
-        # handle unmatched rows with translation: update existing source or insert
+        # handle unmatched rows with translation: update existing normalized source or insert
         for src, tr in inserts:
-            if src in source_to_id:
-                rid = source_to_id[src]
+            norm_k = _norm_src(src)
+            if norm_k in source_to_id:
+                rid = source_to_id[norm_k]
                 if rid in updates:
                     # an explicit db_id row already handles this row
                     continue
@@ -320,9 +344,9 @@ def import_scene_csv(csv_path, db_path, db_out=None, backup=True):
                     updated_by_source += 1
                 id_to_mt[rid] = json.dumps(obj, ensure_ascii=False)
                 continue
-            if src in inserted_sources:
+            if norm_k in inserted_sources:
                 # duplicate unmatched source in the same CSV: last value wins
-                rid = inserted_sources[src]
+                rid = inserted_sources[norm_k]
                 mt = json.dumps({'rengong': tr}, ensure_ascii=False)
                 changed.append((mt, rid))
                 updated_by_source += 1
@@ -331,7 +355,7 @@ def import_scene_csv(csv_path, db_path, db_out=None, backup=True):
             cur = con.execute('INSERT INTO artificialtrans(source,machineTrans,origin) VALUES(?,?,?)',
                               (src, mt, src))
             rid = cur.lastrowid
-            inserted_sources[src] = rid
+            inserted_sources[norm_k] = rid
             inserted += 1
         if changed:
             con.executemany('UPDATE artificialtrans SET machineTrans=? WHERE id=?', changed)

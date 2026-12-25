@@ -32,8 +32,10 @@ def read_csv(path):
             continue
     if text is None:
         text = p.read_text(encoding='utf-8', errors='replace')
-    reader = csv.DictReader(text.splitlines())
-    fields = reader.fieldnames or []
+    import io
+    reader = csv.DictReader(io.StringIO(text))
+    fields = [f.strip() if f else '' for f in (reader.fieldnames or [])]
+    reader.fieldnames = fields
     name_key = next((f for f in fields if f in NAME_KEYS), None)
     cn_key = next((f for f in fields if f in CN_KEYS), None)
     note_key = next((f for f in fields if f in ('备注', 'note', '备注说明')), None)
@@ -222,6 +224,9 @@ def run_manager(psv=None, name_csv_path=None, on_save=None):
         threading.Thread(target=worker, daemon=True).start()
 
     def save():
+        if state['selected'] is not None and 0 <= state['selected'] < len(rows):
+            rows[state['selected']]['cn'] = cn_var.get().strip()
+            rows[state['selected']]['note'] = note_var.get().strip()
         p = csv_var.get().strip()
         if not p:
             messagebox.showwarning('缺少路径', '请填写姓名牌 CSV 路径。'); return

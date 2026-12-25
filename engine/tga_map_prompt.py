@@ -562,7 +562,7 @@ if __name__ == "__main__":
         "--src-dir",
         type=Path,
         default=Path(
-            r"C:\Users\28940\WorkBuddy\alice_polish\resource_unpack\backgrounds\TGA_EVENT_BGIMAGE"
+            str(Path.cwd() / "src")
         ),
         help="Directory containing original map_bg_{a,b,c}.png/.tga",
     )
@@ -570,7 +570,7 @@ if __name__ == "__main__":
         "--out-dir",
         type=Path,
         default=Path(
-            r"C:\Users\28940\WorkBuddy\alice_polish\image_map_prompt\generated_test"
+            str(Path.cwd() / "out")
         ),
         help="Output directory for generated test images",
     )

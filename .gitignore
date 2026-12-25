@@ -18,3 +18,5 @@ DATA/
 reports/
 backup_original/
 patch-manifest.json
+.gemini/
+tga_preview/

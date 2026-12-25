@@ -7,12 +7,12 @@ scripts are reconstructed from the original images; only fonts and the scripts a
 inputs.  The only fixed image asset retained by the build is the original game TGA.
 """
 from __future__ import annotations
-import csv, hashlib, json, os, shutil, sys, tempfile
+import csv, hashlib, io, json, os, shutil, sys, tempfile
 from pathlib import Path
 from PIL import Image
 import numpy as np
 import qpk_codec
-from hkt_names import read_hkt_tga
+from hkt_names import read_hkt_tga, resolve_psv_dirs
 from ce_native import StandardCp932
 
 HERE = Path(__file__).resolve().parent
@@ -79,7 +79,8 @@ def _inpaint_pair(im, mask, radius=3):
 
 def _helper_common_726(work):
     sc = work / 'resource_unpack/icons_ui/TGA_SCREEN_COMMON'
-    rows = list(csv.DictReader((work / 'image_screen_common/screen_common_726_translations.csv').open(encoding='utf-8-sig')))
+    with (work / 'image_screen_common/screen_common_726_translations.csv').open(encoding='utf-8-sig') as f:
+        rows = list(csv.DictReader(f))
     _min_alpha([sc / r['image'].replace('.tga', '.png') for r in rows]).save(work / 'image_screen_common/clean_bg_726x214.png')
 
 
@@ -137,42 +138,65 @@ def _helper_sysmenu(work):
     Image.fromarray(_inpaint_pair(im, m), 'RGBA').save(work / 'image_screen_sysmenu/vname_clean_cha99.png')
 
 
-def _extract_originals(game, work, names_by_category):
-    data = game / 'DATA'
-    entries = [e for e in qpk_codec.parse((data/'TGA.QPI').read_bytes(), (data/'TGA.QPK').read_bytes()) if e['live']]
-    cats, names = read_hkt_tga(game/'IDX'/'DATA0.HKT')
-    pos = 0; target = {}
-    for cat, ns in cats:
+def _extract_originals(game_dir, work, names_by_category, live_entries=None, categories=None):
+    _, data, hkt = resolve_psv_dirs(game_dir)
+    qpi_path = data / 'TGA.QPI'
+    qpk_path = data / 'TGA.QPK'
+    if categories is None:
+        categories, _ = read_hkt_tga(hkt)
+    if live_entries is None:
+        _, entries = qpk_codec.parse_index_file(qpi_path, qpk_path)
+        live_entries = [e for e in entries if e['live']]
+    pos = 0
+    target = {}
+    for cat, ns in categories:
         for j, n in enumerate(ns):
             target[(cat, n)] = pos + j
         pos += len(ns)
-    group = {'TGA_SCREEN_COMMON':'icons_ui','TGA_SCREEN_SYSMENU':'icons_ui','TGA_SCREEN_TITLE':'icons_ui',
-             'TGA_EVENT_BGIMAGE':'backgrounds','TGA_EVENT_CG':'cg'}
+    group = {'TGA_SCREEN_COMMON': 'icons_ui', 'TGA_SCREEN_SYSMENU': 'icons_ui', 'TGA_SCREEN_TITLE': 'icons_ui',
+             'TGA_EVENT_BGIMAGE': 'backgrounds', 'TGA_EVENT_CG': 'cg'}
+    wanted_pairs = []
+    wanted_indices = set()
     for cat, nameset in names_by_category.items():
         for n in nameset:
             p = target.get((cat, n))
             if p is None:
                 raise RuntimeError('original TGA missing: %s/%s' % (cat, n))
-            im = Image.open(__import__('io').BytesIO(entries[p]['raw'])).convert('RGBA')
-            d = work / 'resource_unpack' / group[cat] / cat; d.mkdir(parents=True, exist_ok=True)
-            im.save(d / (n + '.png'))
-            if cat == 'TGA_EVENT_BGIMAGE' and n.startswith('eff_text'):
-                ex = work / 'extract_tga'; ex.mkdir(exist_ok=True)
-                im.save(ex / (n + '.png'))
+            cidx = live_entries[p]['index']
+            wanted_pairs.append((cat, n, cidx))
+            wanted_indices.add(cidx)
+    extracted = qpk_codec.extract_entries_from_files(qpi_path, qpk_path, wanted_indices)
+    for cat, n, cidx in wanted_pairs:
+        raw = extracted[cidx]
+        with Image.open(io.BytesIO(raw)) as src_im:
+            im = src_im.convert('RGBA')
+        d = work / 'resource_unpack' / group[cat] / cat
+        d.mkdir(parents=True, exist_ok=True)
+        im.save(d / (n + '.png'))
+        if cat == 'TGA_EVENT_BGIMAGE' and n.startswith('eff_text'):
+            ex = work / 'extract_tga'
+            ex.mkdir(exist_ok=True)
+            im.save(ex / (n + '.png'))
 
 
 def _read_names(work):
     common = []
-    for f in ['screen_common_726_translations.csv','screen_common_rest_translations.csv']:
-        for r in csv.DictReader((work/'image_screen_common'/f).open(encoding='utf-8-sig')):
-            common.append(r['image'].replace('.tga',''))
+    for fname in ['screen_common_726_translations.csv', 'screen_common_rest_translations.csv']:
+        with (work / 'image_screen_common' / fname).open(encoding='utf-8-sig') as f:
+            for r in csv.DictReader(f):
+                common.append(r['image'].replace('.tga', ''))
     sys_ = []
-    for f in ['screen_sysmenu_translations.csv','screen_sysbtn_center_translations.csv','screen_sysbtn_scene_translations.csv','screen_plate_translations.csv','screen_top_translations.csv','screen_vname_translations.csv']:
-        for r in csv.DictReader((work/'image_screen_sysmenu'/f).open(encoding='utf-8-sig')):
-            sys_.append(r['image'].replace('.tga',''))
+    for fname in ['screen_sysmenu_translations.csv', 'screen_sysbtn_center_translations.csv',
+                  'screen_sysbtn_scene_translations.csv', 'screen_plate_translations.csv',
+                  'screen_top_translations.csv', 'screen_vname_translations.csv']:
+        with (work / 'image_screen_sysmenu' / fname).open(encoding='utf-8-sig') as f:
+            for r in csv.DictReader(f):
+                sys_.append(r['image'].replace('.tga', ''))
     sys_.append('sys_reset')
-    eff = [r['image'].replace('.tga','') for r in csv.DictReader((work/'image_eff_text/eff_text_translations.csv').open(encoding='utf-8-sig'))]
-    eve = [Path(r['filename']).stem for r in csv.DictReader((work/'image_eve_samples/eye_eve_texts.csv').open(encoding='utf-8-sig')) if r['filename'].startswith('eye_eve_')]
+    with (work / 'image_eff_text/eff_text_translations.csv').open(encoding='utf-8-sig') as f:
+        eff = [r['image'].replace('.tga', '') for r in csv.DictReader(f)]
+    with (work / 'image_eve_samples/eye_eve_texts.csv').open(encoding='utf-8-sig') as f:
+        eve = [Path(r['filename']).stem for r in csv.DictReader(f) if r['filename'].startswith('eye_eve_')]
     return common, sys_, eff, eve
 
 
@@ -180,149 +204,294 @@ def _run_script(path, argv_extra=None, env=None):
     import runpy
     old_argv = sys.argv[:]
     old_path = sys.path[:]
+    saved_env = {}
+    if env:
+        for k, v in env.items():
+            saved_env[k] = os.environ.get(k)
+            os.environ[k] = v
     try:
         sys.argv = [str(path)] + list(argv_extra or [])
         sys.path.insert(0, str(Path(path).parent))
-        if env:
-            os.environ.update(env)
         runpy.run_path(str(path), run_name='__main__')
     finally:
         sys.argv = old_argv
         sys.path[:] = old_path
+        sys.modules.pop('sysbtn_draw', None)
+        for k, old_v in saved_env.items():
+            if old_v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = old_v
 
 
 def _run_renderers(work, fonts):
-    env = {'ALICE_FONT_IMG_COMMON': str(fonts['img_common']), 'ALICE_FONT_IMG_COMMON_REST': str(fonts['img_common_rest']),
-           'ALICE_FONT_IMG_SYSMENU': str(fonts['img_sysmenu']), 'ALICE_FONT_IMG_EVE': str(fonts['img_eve']),
-           'ALICE_FONT_IMG_EFF': str(fonts['img_eff'])}
-    # run (tree setup and helper generation already done by patch_tga_extra)
-    _run_script(work/'image_screen_common/render_screen_common_726.py', env=env)
-    _run_script(work/'image_screen_common/render_screen_common_rest.py', env=env)
-    for s in ['render_sys_btn.py','render_sys_btn_center.py','render_sys_btn_scene.py','render_sys_plate.py','render_sys_reset.py','render_sys_top.py','render_sys_vname.py']:
-        _run_script(work/'image_screen_sysmenu'/s, env=env)
-    _run_script(work/'image_eff_text/render_eff_text.py', env=env)
-    _run_script(work/'image_eve/render_all.py', env=env)
+    env = {
+        'ALICE_FONT_IMG_COMMON': str(fonts['img_common']),
+        'ALICE_FONT_IMG_COMMON_REST': str(fonts['img_common_rest']),
+        'ALICE_FONT_IMG_SYSMENU': str(fonts['img_sysmenu']),
+        'ALICE_FONT_IMG_EVE': str(fonts['img_eve']),
+        'ALICE_FONT_IMG_EFF': str(fonts['img_eff']),
+        'ALICE_NO_PREVIEW': '1',
+    }
+    _run_script(work / 'image_screen_common/render_screen_common_726.py', env=env)
+    _run_script(work / 'image_screen_common/render_screen_common_rest.py', env=env)
+    for s in ['render_sys_btn.py', 'render_sys_btn_center.py', 'render_sys_btn_scene.py',
+              'render_sys_plate.py', 'render_sys_reset.py', 'render_sys_top.py', 'render_sys_vname.py']:
+        _run_script(work / 'image_screen_sysmenu' / s, env=env)
+    _run_script(work / 'image_eff_text/render_eff_text.py', env=env)
+    _run_script(work / 'image_eve/render_all.py', env=env)
 
 
-def _patch_csv_desc(game, out, transport_path, progress):
-    import sys
+def _patch_csv_desc(game_dir, out, transport_path, progress):
     transport = json.loads(Path(transport_path).read_text(encoding='utf-8'))
     carriers = {k: bytes.fromhex(v['bytes']) for k, v in transport['carriers'].items()}
     nc = StandardCp932()
+
     def enc(text):
         b = bytearray()
         for ch in text:
             x = carriers.get(ch)
-            if x is None: x = nc.encode_char(ch)
-            if x is None: raise ValueError('cannot encode U+%04X' % ord(ch))
+            if x is None:
+                x = nc.encode_char(ch)
+            if x is None:
+                raise ValueError('cannot encode U+%04X %r (ensure CSV_TRANS is in required_chars)' % (ord(ch), ch))
             b.extend(x)
         return bytes(b)
-    data_dir = game/'DATA'
-    idx = (data_dir/'CSV.QPI').read_bytes(); data = (data_dir/'CSV.QPK').read_bytes()
+
+    _, data_dir, _ = resolve_psv_dirs(game_dir)
+    idx = (data_dir / 'CSV.QPI').read_bytes()
+    data = (data_dir / 'CSV.QPK').read_bytes()
     live = [e for e in qpk_codec.parse(idx, data) if e['live']]
     target = next(e for e in live if e['index'] == 11)
     text = target['raw'].decode('cp932')
     for old, new in CSV_TRANS.items():
-        if text.count(old) != 1: raise RuntimeError('CSV replacement count %d: %r' % (text.count(old), old))
+        if text.count(old) != 1:
+            raise RuntimeError('CSV replacement count %d: %r' % (text.count(old), old))
         text = text.replace(old, new)
     raw = enc(text)
     nidx, ndata, _ = qpk_codec.build(idx, data, {11: raw})
     nlive = [e for e in qpk_codec.parse(nidx, ndata) if e['live']]
-    if next(e for e in nlive if e['index'] == 11)['raw'] != raw: raise RuntimeError('CSV verify failed')
+    if next(e for e in nlive if e['index'] == 11)['raw'] != raw:
+        raise RuntimeError('CSV verify failed')
     for a, b in zip(live, nlive):
-        if a['index'] != 11 and a['raw'] != b['raw']: raise RuntimeError('untouched CSV changed')
-    (out/'DATA').mkdir(parents=True, exist_ok=True)
-    (out/'DATA'/'CSV.QPI').write_bytes(nidx); (out/'DATA'/'CSV.QPK').write_bytes(ndata)
-    return {'changed_entries':1, 'CSV.QPI':{'size':len(nidx),'sha256':hashlib.sha256(nidx).hexdigest()}, 'CSV.QPK':{'size':len(ndata),'sha256':hashlib.sha256(ndata).hexdigest()}}
+        if a['index'] != 11 and a['raw'] != b['raw']:
+            raise RuntimeError('untouched CSV changed')
+    (out / 'DATA').mkdir(parents=True, exist_ok=True)
+    (out / 'DATA' / 'CSV.QPI').write_bytes(nidx)
+    (out / 'DATA' / 'CSV.QPK').write_bytes(ndata)
+    return {
+        'changed_entries': 1,
+        'codec_index': 11,
+        'entry_sha256': hashlib.sha256(raw).hexdigest(),
+        'CSV.QPI': {'size': len(nidx), 'sha256': hashlib.sha256(nidx).hexdigest()},
+        'CSV.QPK': {'size': len(ndata), 'sha256': hashlib.sha256(ndata).hexdigest()},
+    }
+
+
+def _generate_extra_tgas_in_work(game_dir, work, fonts, live_entries=None, categories=None):
+    """Materialize needed originals into `work` and run all extra TGA renderers.
+
+    Returns dict[(category, stem) -> Path to rendered .tga inside `work`].
+    """
+    for name in ['eff_text', 'eye_eve', 'screen_common', 'screen_sysmenu']:
+        shutil.copytree(RENDER / name, work / name)
+    shutil.move(str(work / 'screen_common'), str(work / 'image_screen_common'))
+    shutil.move(str(work / 'screen_sysmenu'), str(work / 'image_screen_sysmenu'))
+    shutil.move(str(work / 'eff_text'), str(work / 'image_eff_text'))
+    shutil.move(str(work / 'eye_eve'), str(work / 'image_eve'))
+    (work / 'image_eve_samples').mkdir(exist_ok=True)
+    shutil.copy2(RENDER / 'eye_eve' / 'eye_eve_texts.csv', work / 'image_eve_samples' / 'eye_eve_texts.csv')
+    common, sysnames, eff, eve = _read_names(work)
+    names = {
+        'TGA_SCREEN_COMMON': set(common) | {'sys_name_bg'},
+        'TGA_SCREEN_SYSMENU': set(sysnames) | {'sys_check01', 'sys_top_bg99'},
+        'TGA_SCREEN_TITLE': {'caution'},
+        'TGA_EVENT_BGIMAGE': set(eff) | {'map_bg_a', 'map_bg_b', 'map_bg_c'},
+        'TGA_EVENT_CG': set(eve),
+    }
+    _extract_originals(game_dir, work, names, live_entries=live_entries, categories=categories)
+    _helper_common_726(work)
+    _helper_common_rest(work)
+    _helper_sysmenu(work)
+    _run_renderers(work, fonts)
+    from tga_map_prompt import render_map_prompt
+    mapdir = work / 'image_map_prompt/out'
+    mapdir.mkdir(parents=True, exist_ok=True)
+    for n in ['map_bg_a', 'map_bg_b', 'map_bg_c']:
+        src = work / 'resource_unpack/backgrounds/TGA_EVENT_BGIMAGE' / (n + '.png')
+        with Image.open(src) as sim:
+            im = sim.convert('RGBA')
+        render_map_prompt(im, fonts['img_map_prompt']).save(mapdir / (n + '.tga'), format='TGA', compression=None)
+    outputs = {}
+    dirs = [
+        ('image_screen_common/out_726', 'TGA_SCREEN_COMMON'),
+        ('image_screen_common/out_rest', 'TGA_SCREEN_COMMON'),
+        ('image_screen_sysmenu/out_btn12', 'TGA_SCREEN_SYSMENU'),
+        ('image_screen_sysmenu/out_btn_center', 'TGA_SCREEN_SYSMENU'),
+        ('image_screen_sysmenu/out_btn_scene', 'TGA_SCREEN_SYSMENU'),
+        ('image_screen_sysmenu/out_plate', 'TGA_SCREEN_SYSMENU'),
+        ('image_screen_sysmenu/out_reset', 'TGA_SCREEN_SYSMENU'),
+        ('image_screen_sysmenu/out_top', 'TGA_SCREEN_SYSMENU'),
+        ('image_screen_sysmenu/out_vname', 'TGA_SCREEN_SYSMENU'),
+        ('image_eff_text/out', 'TGA_EVENT_BGIMAGE'),
+        ('image_eve/out', 'TGA_EVENT_CG'),
+        ('image_map_prompt/out', 'TGA_EVENT_BGIMAGE'),
+    ]
+    for rel, cat in dirs:
+        for f in (work / rel).glob('*.tga'):
+            outputs[(cat, f.stem)] = f
+    return outputs
+
+
+def patch_tga_all(game_dir, out_dir, fonts, progress=None, preview_dir=None):
+    """Single-pass streaming TGA + CSV UI pipeline (select + extra + notice).
+
+    Reads only needed original entries via random-access seek and rebuilds
+    out_dir/DATA/TGA.QPI + TGA.QPK ONCE using streaming I/O (<400 MB peak RAM).
+    """
+    if progress is None:
+        progress = print
+    import tga_select
+    import tga_notice
+
+    game, data_dir, hkt = resolve_psv_dirs(game_dir)
+    out = Path(out_dir)
+    out_data = out / 'DATA'
+    out_data.mkdir(parents=True, exist_ok=True)
+    src_qpi = data_dir / 'TGA.QPI'
+    src_qpk = data_dir / 'TGA.QPK'
+    for p in (hkt, src_qpi, src_qpk):
+        if not p.exists():
+            raise FileNotFoundError(str(p))
+
+    categories, hkt_names = read_hkt_tga(hkt)
+    _, entries = qpk_codec.parse_index_file(src_qpi, src_qpk)
+    live_entries = [e for e in entries if e['live']]
+    if len(hkt_names) != len(live_entries):
+        raise RuntimeError('HKT TGA names %d != TGA live entries %d' % (len(hkt_names), len(live_entries)))
+    target = {}
+    pos = 0
+    for cat, ns in categories:
+        for j, n in enumerate(ns):
+            target[(cat, n)] = pos + j
+        pos += len(ns)
+
+    # 1. TGA_EVENT_SELECT (23 images)
+    sel_repl, sel_rows, sel_meta = tga_select.render_tga_event_select(
+        game, fonts['img_map'], fonts['img_sel'],
+        progress=progress, preview_dir=preview_dir,
+        live_entries=live_entries, categories=categories,
+    )
+
+    # 2. Extra UI/BG/CG TGAs + 3. Mandatory opening notice + single streaming rebuild
+    tmp_root = Path(tempfile.mkdtemp(prefix='alice_tga_'))
+    try:
+        extra_outputs = _generate_extra_tgas_in_work(
+            game, tmp_root, fonts, live_entries=live_entries, categories=categories)
+        extra_repl = {}
+        extra_assets = []
+        for (cat, n), p in sorted(extra_outputs.items()):
+            tpos = target.get((cat, n))
+            if tpos is None:
+                raise RuntimeError('generated asset not in HKT: %s/%s' % (cat, n))
+            cidx = live_entries[tpos]['index']
+            if cidx in extra_repl:
+                raise RuntimeError('duplicate extra TGA target: %s/%s' % (cat, n))
+            extra_repl[cidx] = p  # Path: read lazily during streaming build
+            extra_assets.append({'category': cat, 'name': n, 'live_pos': tpos, 'codec_index': cidx})
+        progress('      TGA extra: generated %d assets from original TGA + fonts' % len(extra_outputs))
+
+        notice_idx, notice_raw, notice_info = tga_notice.render_tga_notice(
+            game, fonts['img_notice'], progress=progress,
+            live_entries=live_entries, categories=categories,
+            src_qpi=src_qpi, src_qpk=src_qpk,
+        )
+
+        # Merge all 3 disjoint replacement sets
+        combined_repl = {}
+        for label, part in (('select', sel_repl), ('extra', extra_repl), ('notice', {notice_idx: notice_raw})):
+            overlap = set(combined_repl) & set(part)
+            if overlap:
+                raise RuntimeError('overlapping TGA replacements in %s: %s' % (label, sorted(overlap)[:10]))
+            combined_repl.update(part)
+
+        progress('      TGA: streaming single-pass rebuild (%d replaced / %d live entries) ...' % (
+            len(combined_repl), len(live_entries)))
+        build_res = qpk_codec.build_stream(
+            src_qpi, src_qpk,
+            out_data / 'TGA.QPI', out_data / 'TGA.QPK',
+            combined_repl, verify=True,
+        )
+
+        csv_ui = _patch_csv_desc(game, out, out / 'reports' / 'transport-map.json', progress)
+        report = {
+            'source_game': str(game),
+            'changed_assets': len(combined_repl),
+            'qpk_live_entries': len(live_entries),
+            'TGA.QPI': build_res['qpi'],
+            'TGA.QPK': build_res['qpk'],
+            'fonts': {k: str(v) for k, v in fonts.items() if k.startswith('img_')},
+            'programmatic_extra': True,
+            'opening_notice': notice_info,
+            'changed_indices': sorted(combined_repl),
+            'assets': sel_rows + extra_assets + [{
+                'category': tga_notice.NOTICE_CATEGORY,
+                'name': tga_notice.NOTICE_NAME,
+                'live_pos': notice_info['live_pos'],
+                'codec_index': notice_idx,
+                'target_sha256': notice_info['sha256'],
+            }],
+            'csv_ui': csv_ui,
+        }
+        rp = out / 'reports' / 'tga-report.json'
+        rp.parent.mkdir(parents=True, exist_ok=True)
+        rp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
+        progress('      TGA done: %d assets; QPI=%s QPK=%s' % (
+            len(combined_repl), build_res['qpi']['sha256'][:16], build_res['qpk']['sha256'][:16]))
+        return report
+    finally:
+        shutil.rmtree(tmp_root, ignore_errors=True)
 
 
 def patch_tga_extra(game_dir, out_dir, fonts, progress=None):
-    if progress is None: progress = print
-    game = Path(game_dir); data = game/'DATA' if (game/'DATA').is_dir() else game
+    """Backward-compatible wrapper that patches extra TGA entries into out_dir/DATA/TGA.QPK via streaming."""
+    if progress is None:
+        progress = print
+    game, _, hkt = resolve_psv_dirs(game_dir)
     out = Path(out_dir)
-    # use a temp work dir; original game TGA is never modified
+    idx_path = out / 'DATA' / 'TGA.QPI'
+    data_path = out / 'DATA' / 'TGA.QPK'
     tmp_root = Path(tempfile.mkdtemp(prefix='alice_tga_'))
     try:
-        work = tmp_root
-        # names
-        # read CSVs from local copies in work after copy; create renderer tree first
-        for name in ['eff_text','eye_eve','screen_common','screen_sysmenu']:
-            shutil.copytree(RENDER/name, work/name)
-        # Need the CSV files for name discovery: use RENDER copies directly, but renderer copy will later be moved.
-        # create names before moving is awkward; just use RENDER paths now
-        # Write helper code requires work/image_screen_*; create by moving copies now
-        # (do the same tree setup as _run_renderers, then helper step)
-        shutil.move(str(work/'screen_common'), str(work/'image_screen_common'))
-        shutil.move(str(work/'screen_sysmenu'), str(work/'image_screen_sysmenu'))
-        shutil.move(str(work/'eff_text'), str(work/'image_eff_text'))
-        shutil.move(str(work/'eye_eve'), str(work/'image_eve'))
-        (work/'image_eve_samples').mkdir(exist_ok=True)
-        shutil.copy2(RENDER/'eye_eve'/'eye_eve_texts.csv', work/'image_eve_samples'/'eye_eve_texts.csv')
-        common, sysnames, eff, eve = _read_names(work)
-        names = {'TGA_SCREEN_COMMON': set(common) | {'sys_name_bg'}, 'TGA_SCREEN_SYSMENU': set(sysnames) | {'sys_check01','sys_top_bg99'}, 'TGA_SCREEN_TITLE': {'caution'},
-                 'TGA_EVENT_BGIMAGE': set(eff) | {'map_bg_a','map_bg_b','map_bg_c'}, 'TGA_EVENT_CG': set(eve)}
-        _extract_originals(game, work, names)
-        _helper_common_726(work); _helper_common_rest(work); _helper_sysmenu(work)
-        _run_renderers(work, fonts)
-        # map prompt (pure procedural, Gemini-authored)
-        from tga_map_prompt import render_map_prompt
-        mapdir = work/'image_map_prompt/out'; mapdir.mkdir(parents=True, exist_ok=True)
-        for n in ['map_bg_a','map_bg_b','map_bg_c']:
-            src = work/'resource_unpack/backgrounds/TGA_EVENT_BGIMAGE'/(n+'.png')
-            im = Image.open(src).convert('RGBA')
-            render_map_prompt(im, fonts['img_map_prompt']).save(mapdir/(n+'.tga'), format='TGA', compression=None)
-        # collect generated TGA paths
-        outputs = {}
-        dirs = [
-            ('image_screen_common/out_726', 'TGA_SCREEN_COMMON'),
-            ('image_screen_common/out_rest', 'TGA_SCREEN_COMMON'),
-            ('image_screen_sysmenu/out_btn12', 'TGA_SCREEN_SYSMENU'),
-            ('image_screen_sysmenu/out_btn_center', 'TGA_SCREEN_SYSMENU'),
-            ('image_screen_sysmenu/out_btn_scene', 'TGA_SCREEN_SYSMENU'),
-            ('image_screen_sysmenu/out_plate', 'TGA_SCREEN_SYSMENU'),
-            ('image_screen_sysmenu/out_reset', 'TGA_SCREEN_SYSMENU'),
-            ('image_screen_sysmenu/out_top', 'TGA_SCREEN_SYSMENU'),
-            ('image_screen_sysmenu/out_vname', 'TGA_SCREEN_SYSMENU'),
-            ('image_eff_text/out', 'TGA_EVENT_BGIMAGE'),
-            ('image_eve/out', 'TGA_EVENT_CG'),
-            ('image_map_prompt/out', 'TGA_EVENT_BGIMAGE'),
-        ]
-        for rel, cat in dirs:
-            for f in (work/rel).glob('*.tga'):
-                outputs[(cat, f.stem)] = f
-        # patch extra TGA entries into the out TGA (already contains TGA_EVENT_SELECT)
-        idx_path = out/'DATA'/'TGA.QPI'; data_path = out/'DATA'/'TGA.QPK'
-        idx = idx_path.read_bytes(); dat = data_path.read_bytes()
-        live = [e for e in qpk_codec.parse(idx, dat) if e['live']]
-        cats, names_ = read_hkt_tga(game/'IDX'/'DATA0.HKT')
-        target = {}; pos = 0
+        cats, _ = read_hkt_tga(hkt)
+        _, entries = qpk_codec.parse_index_file(idx_path, data_path)
+        live = [e for e in entries if e['live']]
+        outputs = _generate_extra_tgas_in_work(game, tmp_root, fonts, live_entries=live, categories=cats)
+        target = {}
+        pos = 0
         for cat, ns in cats:
-            for j, n in enumerate(ns): target[(cat, n)] = pos + j
+            for j, n in enumerate(ns):
+                target[(cat, n)] = pos + j
             pos += len(ns)
         repl = {}
         for (cat, n), p in outputs.items():
             tpos = target.get((cat, n))
-            if tpos is None: raise RuntimeError('generated asset not in HKT: %s/%s' % (cat, n))
-            repl[live[tpos]['index']] = p.read_bytes()
-        nidx, ndat, _ = qpk_codec.build(idx, dat, repl)
-        nlive = [e for e in qpk_codec.parse(nidx, ndat) if e['live']]
-        for (cat, n), p in outputs.items():
-            if nlive[target[(cat, n)]]['raw'] != p.read_bytes(): raise RuntimeError('extra verify failed %s/%s'%(cat,n))
-        if len(repl) != len(outputs): raise RuntimeError('duplicate TGA target')
-        for i, (a, b) in enumerate(zip(live, nlive)):
-            if a['index'] not in repl and a['raw'] != b['raw']: raise RuntimeError('untouched TGA changed %d'%i)
-        idx_path.write_bytes(nidx); data_path.write_bytes(ndat)
+            if tpos is None:
+                raise RuntimeError('generated asset not in HKT: %s/%s' % (cat, n))
+            repl[live[tpos]['index']] = p
+        if len(repl) != len(outputs):
+            raise RuntimeError('duplicate TGA target')
+        res = qpk_codec.build_stream(idx_path, data_path, idx_path, data_path, repl, verify=True)
         progress('      TGA extra: generated %d assets from original TGA + fonts' % len(outputs))
-        # update report
-        rp = out/'reports'/'tga-report.json'
+        rp = out / 'reports' / 'tga-report.json'
         report = json.loads(rp.read_text(encoding='utf-8')) if rp.exists() else {}
         report['changed_assets'] = int(report.get('changed_assets', 0)) + len(outputs)
-        report['fonts'] = {k: str(v) for k,v in fonts.items() if k.startswith('img_')}
+        report['fonts'] = {k: str(v) for k, v in fonts.items() if k.startswith('img_')}
         report['programmatic_extra'] = True
-        report['TGA.QPI'] = {'size':len(nidx),'sha256':hashlib.sha256(nidx).hexdigest()}
-        report['TGA.QPK'] = {'size':len(ndat),'sha256':hashlib.sha256(ndat).hexdigest()}
-        report['assets'] = report.get('assets', []) + [{'category':c,'name':n} for c,n in sorted(outputs)]
-        report['csv_ui'] = _patch_csv_desc(game, out, out/'reports'/'transport-map.json', progress)
+        report['TGA.QPI'] = res['qpi']
+        report['TGA.QPK'] = res['qpk']
+        report['assets'] = report.get('assets', []) + [{'category': c, 'name': n} for c, n in sorted(outputs)]
+        report['csv_ui'] = _patch_csv_desc(game, out, out / 'reports' / 'transport-map.json', progress)
         rp.parent.mkdir(parents=True, exist_ok=True)
         rp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
         return report

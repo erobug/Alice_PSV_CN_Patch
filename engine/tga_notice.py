@@ -5,7 +5,7 @@ import io, hashlib, json
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import qpk_codec
-from hkt_names import read_hkt_tga
+from hkt_names import read_hkt_tga, resolve_psv_dirs
 NOTICE_CATEGORY = 'TGA_SCREEN_TITLE'
 NOTICE_NAME = 'caution'
 NOTICE_TEXT = ('本补丁已在 GitHub 免费公开发布。\n'
@@ -50,39 +50,68 @@ def _notice_image(src, font_path):
     return Image.alpha_composite(base, canvas.resize((W, H), Image.Resampling.LANCZOS))
 
 
-def patch_tga_notice(out_dir, game_dir, font_path, progress=None):
+def render_tga_notice(game_dir, font_path, progress=None, live_entries=None, categories=None,
+                      src_qpi=None, src_qpk=None):
+    """Render the mandatory opening notice TGA via single-entry random-access extraction.
+
+    Returns (codec_index, raw_tga_bytes, notice_info).
+    """
     if progress is None:
         progress = print
-    game = Path(game_dir)
-    data_dir = game / 'DATA' if (game / 'DATA').is_dir() else game
-    out = Path(out_dir); out_data = out / 'DATA'
-    idx = (out_data / 'TGA.QPI').read_bytes(); data = (out_data / 'TGA.QPK').read_bytes()
-    live = [e for e in qpk_codec.parse(idx, data) if e['live']]
-    cats, names = read_hkt_tga(game / 'IDX' / 'DATA0.HKT')
-    pos = 0; target = None
-    for cat, ns in cats:
+    _, data_dir, hkt = resolve_psv_dirs(game_dir)
+    qpi_path = Path(src_qpi) if src_qpi else (data_dir / 'TGA.QPI')
+    qpk_path = Path(src_qpk) if src_qpk else (data_dir / 'TGA.QPK')
+    if categories is None:
+        categories, _ = read_hkt_tga(hkt)
+    if live_entries is None:
+        _, entries = qpk_codec.parse_index_file(qpi_path, qpk_path)
+        live_entries = [e for e in entries if e['live']]
+    pos = 0
+    target = None
+    for cat, ns in categories:
         for j, n in enumerate(ns):
             if cat == NOTICE_CATEGORY and n == NOTICE_NAME:
                 target = pos + j
         pos += len(ns)
     if target is None:
         raise RuntimeError('caution asset not found')
-    src = Image.open(io.BytesIO(live[target]['raw'])).convert('RGBA')
+    codec_index = live_entries[target]['index']
+    orig_raw = qpk_codec.extract_entries_from_files(qpi_path, qpk_path, [codec_index])[codec_index]
+    src = Image.open(io.BytesIO(orig_raw)).convert('RGBA')
     out_im = _notice_image(src, font_path)
-    buf = io.BytesIO(); out_im.save(buf, format='TGA', compression=None)
+    buf = io.BytesIO()
+    out_im.save(buf, format='TGA', compression=None)
     raw = buf.getvalue()
-    new_idx, new_data, _ = qpk_codec.build(idx, data, {live[target]['index']: raw})
-    new_live = [e for e in qpk_codec.parse(new_idx, new_data) if e['live']]
-    if new_live[target]['raw'] != raw:
-        raise RuntimeError('notice verify failed')
-    (out_data / 'TGA.QPI').write_bytes(new_idx); (out_data / 'TGA.QPK').write_bytes(new_data)
+    sha256_hex = hashlib.sha256(raw).hexdigest()
+    notice_info = {
+        'required': True,
+        'present': True,
+        'asset': NOTICE_CATEGORY + '/' + NOTICE_NAME,
+        'live_pos': target,
+        'codec_index': codec_index,
+        'sha256': sha256_hex,
+        'expected_sha256': sha256_hex,
+        'text': NOTICE_TEXT,
+    }
+    return codec_index, raw, notice_info
+
+
+def patch_tga_notice(out_dir, game_dir, font_path, progress=None):
+    if progress is None:
+        progress = print
+    out = Path(out_dir)
+    out_data = out / 'DATA'
+    qpi_path = out_data / 'TGA.QPI'
+    qpk_path = out_data / 'TGA.QPK'
+    codec_index, raw, notice_info = render_tga_notice(
+        game_dir, font_path, progress=progress, src_qpi=qpi_path, src_qpk=qpk_path)
+    res = qpk_codec.build_stream(qpi_path, qpk_path, qpi_path, qpk_path, {codec_index: raw}, verify=True)
     report_path = out / 'reports' / 'tga-report.json'
     report = json.loads(report_path.read_text(encoding='utf-8')) if report_path.exists() else {}
     report['changed_assets'] = int(report.get('changed_assets', 0)) + 1
-    report['TGA.QPI'] = {'size': len(new_idx), 'sha256': hashlib.sha256(new_idx).hexdigest()}
-    report['TGA.QPK'] = {'size': len(new_data), 'sha256': hashlib.sha256(new_data).hexdigest()}
-    report['opening_notice'] = {'required': True, 'present': True, 'asset': NOTICE_CATEGORY + '/' + NOTICE_NAME,
-                                'sha256': hashlib.sha256(raw).hexdigest(), 'text': NOTICE_TEXT}
+    report['TGA.QPI'] = res['qpi']
+    report['TGA.QPK'] = res['qpk']
+    report['opening_notice'] = notice_info
     report_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
     progress('      TGA notice: generated mandatory opening notice; QPI=%s QPK=%s' % (

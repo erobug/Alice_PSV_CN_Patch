@@ -41,11 +41,16 @@ def family_for_index(idx):
     raise ValueError(idx)
 
 
+def _require(cond, msg):
+    if not cond:
+        raise ValueError(str(msg))
+
+
 class GOF:
     def __init__(self, blob, idx=None):
         self.blob = bytes(blob)
         self.idx = idx
-        assert blob[:4] == b'GOF\0'
+        _require(blob[:4] == b'GOF\0', 'bad GOF magic')
         h = struct.unpack_from('<16I', blob, 0)
         self.header = list(h)
         self.rec_start = h[7]
@@ -55,8 +60,8 @@ class GOF:
         self.lookup_off = h[12]
         self.palette_off = h[13]
         self.pixels_off = h[14]
-        assert self.rec_start == 64
-        assert self.lookup_off - self.aux >= 0
+        _require(self.rec_start == 64, f'unexpected GOF rec_start {self.rec_start}')
+        _require(self.lookup_off - self.aux >= 0, 'invalid GOF lookup offset')
         self.records = [struct.unpack_from('<HHBBbbIIiI', blob, self.rec_start + i * 24)
                         for i in range(self.count)]
         self.lookup = list(struct.unpack_from('<%dI' % self.limit, blob, self.lookup_off))
@@ -332,13 +337,13 @@ def build_font(original_blob, idx, required_chars, carriers, renderer, report_ex
     blob.extend(original_blob[gof.rec_start:gof.rec_start + gof.count * 24])
     for rec in new_records_bytes:
         blob.extend(rec)
-    assert len(blob) == new_aux
+    _require(len(blob) == new_aux, 'GOF aux offset mismatch')
     blob.extend(gof.aux_bytes)
-    assert len(blob) == new_lookup
+    _require(len(blob) == new_lookup, 'GOF lookup offset mismatch')
     blob.extend(struct.pack('<65535I', *lookup))
-    assert len(blob) == new_palette
+    _require(len(blob) == new_palette, 'GOF palette offset mismatch')
     blob.extend(gof.palette)
-    assert len(blob) == new_pixels
+    _require(len(blob) == new_pixels, 'GOF pixels offset mismatch')
     blob.extend(pixels)
     struct.pack_into('<I', blob, 24, len(blob))
     result = bytes(blob)
@@ -362,7 +367,7 @@ def verify_original_roundtrip(blobs):
     for idx, blob in enumerate(blobs):
         g = GOF(blob, idx)
         for i, r in enumerate(g.records):
-            assert r[1] == (r[2] + 1) // 2 * r[3]
-            assert g.pixels_off + r[7] + r[1] <= len(blob)
+            _require(r[1] == (r[2] + 1) // 2 * r[3], f'GOF {idx} glyph {i} bitmap size mismatch')
+            _require(g.pixels_off + r[7] + r[1] <= len(blob), f'GOF {idx} glyph {i} bitmap out of bounds')
         out.append((idx, g.count, len(blob)))
     return out

@@ -7,7 +7,7 @@ from sysbtn_draw import with_glow, grad_layer
 HERE=Path(__file__).resolve().parent; ROOT=HERE.parent
 SRC=ROOT/'resource_unpack'/'icons_ui'/'TGA_SCREEN_SYSMENU'
 DEFAULT_CSV=HERE/'screen_sysmenu_translations.csv'
-FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_SYSMENU') or r'E:\BDRIP\超级字体整合包 XZ\完整包\Founder Type（方正）\简繁\ttf\方正兰亭圆_GBK_中粗.ttf')
+FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_SYSMENU') or '')
 BG=HERE/'clean_btn_bgm_voice.png'
 
 
@@ -23,8 +23,8 @@ def layer(w,h,text,font,left,cy,fill,stroke,sw=2):
 def main():
     ap=argparse.ArgumentParser(); ap.add_argument('--out',default=str(HERE/'out_btn12')); ap.add_argument('--preview',default=str(HERE/'preview_btn12')); args=ap.parse_args()
     out=Path(args.out); out.mkdir(parents=True,exist_ok=True); prev=Path(args.preview); prev.mkdir(parents=True,exist_ok=True)
-    bg=Image.open(BG).convert('RGBA'); rows=list(csv.DictReader(DEFAULT_CSV.open(encoding='utf-8-sig')))
-    lab=ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc',18)
+    bg=Image.open(BG).convert('RGBA'); rows=list(csv.DictReader(DEFAULT_CSV.read_text(encoding='utf-8-sig').splitlines()))
+    lab=(ImageFont.load_default() if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' or not Path(r'C:\Windows\Fonts\msyh.ttc').exists() else ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc', 18))
     for row in rows:
         stem=row['image'].replace('.tga',''); text=row['chinese']
         ft=ImageFont.truetype(str(FONT),int(row['font_size_top'])); fb=ImageFont.truetype(str(FONT),int(row['font_size_bottom']))
@@ -36,7 +36,7 @@ def main():
         sheet=Image.new('RGB',(256,156*2+80),(40,40,40)); d=ImageDraw.Draw(sheet)
         d.text((6,4),stem+' ORIGINAL',fill=(255,220,80),font=lab); sheet.paste(_flat(src),(10,28))
         d.text((6,200),stem+' CN',fill=(150,240,150),font=lab); sheet.paste(_flat(im),(10,224))
-        sheet.save(prev/(stem+'_preview.png')); print(stem)
+        (None if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' else sheet.save(prev/(stem+'_preview.png'))); print(stem)
     print('done ->',out)
 
 def _flat(im):

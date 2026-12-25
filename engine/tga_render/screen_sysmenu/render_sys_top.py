@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw, ImageFont
 HERE=Path(__file__).resolve().parent; ROOT=HERE.parent
 SRC=ROOT/'resource_unpack'/'icons_ui'/'TGA_SCREEN_SYSMENU'
 CSV=HERE/'screen_top_translations.csv'
-FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_SYSMENU') or r'E:\BDRIP\超级字体整合包 XZ\完整包\Founder Type（方正）\简繁\ttf\方正兰亭圆_GBK_中粗.ttf')
+FONT=Path(__import__("os").environ.get('ALICE_FONT_IMG_SYSMENU') or '')
 # only the text rectangle, not the whole pill; bg99 is the clean reference for this small region
 CROP=(602,466,716,515)
 LINES=[('剧情进度',477.5),('当前好感度',501.5)]
@@ -15,8 +15,8 @@ def main():
     ap=argparse.ArgumentParser(); ap.add_argument('--out',default=str(HERE/'out_top')); ap.add_argument('--preview',default=str(HERE/'preview_top')); a=ap.parse_args()
     out=Path(a.out); out.mkdir(parents=True,exist_ok=True); prev=Path(a.preview); prev.mkdir(parents=True,exist_ok=True)
     ref=Image.open(SRC/'sys_top_bg99.png').convert('RGBA')
-    lab=ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc',18)
-    for row in csv.DictReader(CSV.open(encoding='utf-8-sig')):
+    lab=(ImageFont.load_default() if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' or not Path(r'C:\Windows\Fonts\msyh.ttc').exists() else ImageFont.truetype(r'C:\Windows\Fonts\msyh.ttc', 18))
+    for row in csv.DictReader(CSV.read_text(encoding='utf-8-sig').splitlines()):
         stem=row['image'].replace('.tga',''); src=Image.open(SRC/(stem+'.png')).convert('RGBA')
         clean=src.copy(); clean.paste(ref.crop(CROP),(CROP[0],CROP[1]))
         font=ImageFont.truetype(str(FONT),int(row['font_size']))
@@ -35,7 +35,7 @@ def main():
         sheet=Image.new('RGB',(760,2*150+50),(35,35,35)); sh=ImageDraw.Draw(sheet)
         sh.text((4,2),stem+' ORIGINAL',fill=(255,220,80),font=lab); sheet.paste(s1.crop((560,430,950,530)).resize((780,200)),(0,22))
         sh.text((4,222),stem+' CN',fill=(150,240,150),font=lab); sheet.paste(s2.crop((560,430,950,530)).resize((780,200)),(0,242))
-        sheet.save(prev/(stem+'_preview.png'))
+        (None if __import__('os').environ.get('ALICE_NO_PREVIEW') == '1' else sheet.save(prev/(stem+'_preview.png')))
         print(stem)
     print('done ->',out)
 if __name__=='__main__': main()

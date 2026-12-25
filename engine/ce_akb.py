@@ -8,6 +8,11 @@ MSG_RE = re.compile(r'\[message\b([^\]]*)\](.*?)\[/message\]', re.S | re.I)
 INLINE_NAMES = {'br', 'print', 'f', '/f'}
 
 
+def _require(cond, msg):
+    if not cond:
+        raise ValueError(str(msg))
+
+
 def scan(text):
     """Tokenize like the engine's KS scan; return list of (kind, value)."""
     out = []
@@ -57,7 +62,13 @@ def scan(text):
 def blen(s, nc=None):
     if nc is None:
         return len(s.encode('cp932')) + 1
-    return sum(len(nc.encode_char(c) or b'') for c in s) + 1
+    total = 1
+    for c in s:
+        b = nc.encode_char(c)
+        if b is None:
+            b = c.encode('cp932', 'ignore')
+        total += len(b)
+    return total
 
 
 def stats(text, nc=None):
@@ -83,47 +94,47 @@ def stats(text, nc=None):
 
 
 def read_akb(blob, expected_counts=None, verify_counts=True):
-    assert blob[:4] == b'AKB\0', 'bad AKB magic'
-    assert len(blob) >= 44
+    _require(blob[:4] == b'AKB\0', 'bad AKB magic')
+    _require(len(blob) >= 44, 'AKB too short')
     header = list(struct.unpack_from('<11I', blob, 0))
-    assert header[0] == MAGIC
+    _require(header[0] == MAGIC, 'bad AKB header magic')
     ng, nf, nl, pool = header[1:5]
 
     def cstr(off):
         end = blob.find(b'\0', off)
-        assert end >= off
+        _require(end >= off, f'unterminated AKB string at {off}')
         return blob[off:end].decode('cp932')
 
     groups_start = 44
     files_start = groups_start + ng * 8
     labels_start = files_start + nf * 40
-    assert labels_start + nl * 16 == pool, 'region mismatch'
+    _require(labels_start + nl * 16 == pool, 'AKB region mismatch')
     groups = []
     for i in range(ng):
         nameoff, crc = struct.unpack_from('<2I', blob, groups_start + i * 8)
         name = cstr(pool + nameoff)
-        assert zlib.crc32(name.encode('cp932')) == crc, ('group crc', name)
+        _require(zlib.crc32(name.encode('cp932')) == crc, ('group crc', name))
         groups.append((name, nameoff, crc))
     files = []
     for i in range(nf):
         vals = list(struct.unpack_from('<10I', blob, files_start + i * 40))
         name = cstr(pool + vals[1])
-        assert zlib.crc32(name.encode('cp932')) == vals[2], ('file crc', name)
+        _require(zlib.crc32(name.encode('cp932')) == vals[2], ('file crc', name))
         files.append({'ordinal': i, 'name': name, 'values': vals,
                       'offset': files_start + i * 40})
     labels = []
     for i in range(nl):
         vals = list(struct.unpack_from('<4I', blob, labels_start + i * 16))
         name = cstr(pool + vals[1])
-        assert zlib.crc32(name.encode('cp932')) == vals[2], ('label crc', name)
+        _require(zlib.crc32(name.encode('cp932')) == vals[2], ('label crc', name))
         labels.append({'ordinal': i, 'name': name, 'values': vals})
-    assert all(f['values'][0] < ng for f in files)
+    _require(all(f['values'][0] < ng for f in files), 'AKB file group index out of bounds')
     for f in files:
         vs = f['values']
-        assert vs[3] + vs[4] <= nl
-        assert all(labels[j]['values'][0] == f['ordinal'] for j in range(vs[3], vs[3] + vs[4])), ('label owner', f['name'])
+        _require(vs[3] + vs[4] <= nl, ('label range', f['name']))
+        _require(all(labels[j]['values'][0] == f['ordinal'] for j in range(vs[3], vs[3] + vs[4])), ('label owner', f['name']))
     expected_maxima = [max(f['values'][j] for f in files) for j in (5, 6, 7, 8, 9, 4)]
-    assert header[5:] == expected_maxima, ('header maxima', header[5:], expected_maxima)
+    _require(header[5:] == expected_maxima, ('header maxima', header[5:], expected_maxima))
     return {'header': header, 'groups': groups, 'files': files, 'labels': labels,
             'pool_offset': pool, 'raw': blob}
 
@@ -135,8 +146,7 @@ def rebuild(original_akb, new_scripts, original_scripts, scripts_order, nc=None,
     parsed = read_akb(original_akb)
     header = parsed['header']
     nf = header[2]
-    assert len(parsed['files']) == len(scripts_order) == nf
-    old_by_name = {f['name']: f for f in parsed['files']}
+    _require(len(parsed['files']) == len(scripts_order) == nf, 'AKB script count mismatch')
     out = bytearray(original_akb)
     changed = []
     allowed = set()
@@ -145,10 +155,7 @@ def rebuild(original_akb, new_scripts, original_scripts, scripts_order, nc=None,
         old_blob = original_scripts[i]
         st = stats((nc.decode(old_blob) if nc else old_blob.decode('cp932')), nc)
         v = f['values']
-        assert [st['labels'], st['commands'], st['inline'], st['attrs']] == v[4:8], (f['name'], st, v[4:8])
-        if v[9] not in (st['scan_sum'],):
-            # original may differ by a small parser residual; record
-            pass
+        _require([st['labels'], st['commands'], st['inline'], st['attrs']] == v[4:8], (f['name'], st, v[4:8]))
     for i, f in enumerate(parsed['files']):
         old_blob = original_scripts[i]
         new_blob = new_scripts.get(i, old_blob)
@@ -159,11 +166,11 @@ def rebuild(original_akb, new_scripts, original_scripts, scripts_order, nc=None,
         old_st = stats(old_text, nc)
         new_st = stats(new_text, nc)
         v = f['values']
-        assert old_st['labels'] == new_st['labels'], ('labels changed', f['name'])
-        assert old_st['commands'] == new_st['commands'], ('commands changed', f['name'])
-        assert old_st['messages'] == new_st['messages'], ('messages changed', f['name'])
+        _require(old_st['labels'] == new_st['labels'], ('labels changed', f['name']))
+        _require(old_st['commands'] == new_st['commands'], ('commands changed', f['name']))
+        _require(old_st['messages'] == new_st['messages'], ('messages changed', f['name']))
         # recompute all fields 4..9; fields 4/5 must be unchanged
-        assert new_st['labels'] == v[4] and new_st['commands'] == v[5]
+        _require(new_st['labels'] == v[4] and new_st['commands'] == v[5], ('label/command mismatch', f['name']))
         new_inline = new_st['inline']
         new_attrs = new_st['attrs']
         atoms = max(v[8], new_st['atoms_formula'] + 8)
@@ -194,8 +201,8 @@ def rebuild(original_akb, new_scripts, original_scripts, scripts_order, nc=None,
     # validate
     final = read_akb(result)
     diff = [i for i, (a, b) in enumerate(zip(original_akb, result)) if a != b]
-    assert all(i in allowed for i in diff), 'non-capacity byte changed'
-    assert final['groups'] == parsed['groups'] and final['labels'] == parsed['labels']
+    _require(all(i in allowed for i in diff), 'non-capacity byte changed')
+    _require(final['groups'] == parsed['groups'] and final['labels'] == parsed['labels'], 'AKB groups/labels changed')
     report = {'source_akb_sha256': hashlib.sha256(original_akb).hexdigest(),
               'patched_akb_sha256': hashlib.sha256(result).hexdigest(),
               'changed_scripts': changed, 'changed_byte_count': len(diff),

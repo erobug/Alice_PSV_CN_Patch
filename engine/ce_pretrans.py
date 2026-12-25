@@ -13,6 +13,7 @@ derived from the translated prefixes.
 """
 import sys, re, json, sqlite3, collections
 from pathlib import Path
+from urllib.parse import quote as _url_quote
 
 TAG_RE = re.compile(r'\[[^\]]*\]')
 PREFIX_RE = re.compile(r'^([^「（(]{1,12}?)([「（(])')
@@ -53,7 +54,8 @@ def _plain(body, first='アリス', family='リデル', normalize_punct=False):
 
 
 def load_rows(sqlite_path, normalize_punct=False):
-    con = sqlite3.connect('file:' + Path(sqlite_path).as_posix() + '?mode=ro', uri=True)
+    uri = 'file:' + _url_quote(Path(sqlite_path).resolve().as_posix(), safe=':/') + '?mode=ro'
+    con = sqlite3.connect(uri, uri=True)
     try:
         rows = con.execute('SELECT id, source, machineTrans, origin FROM artificialtrans ORDER BY id').fetchall()
     finally:
@@ -61,6 +63,7 @@ def load_rows(sqlite_path, normalize_punct=False):
     src2 = {}
     dup = 0
     bad = 0
+    empty_tr = 0
     for rid, src, mt, origin in rows:
         try:
             j = json.loads(mt)
@@ -68,12 +71,15 @@ def load_rows(sqlite_path, normalize_punct=False):
         except Exception:
             bad += 1
             continue
+        if not isinstance(tr, str) or not tr.strip():
+            empty_tr += 1
+            continue
         key = _norm_src(src, normalize_punct)
         if key in src2:
             dup += 1
             continue
         src2[key] = (rid, tr)
-    return rows, src2, {'rows': len(rows), 'unique_source': len(src2), 'duplicate_source': dup, 'bad_json': bad}
+    return rows, src2, {'rows': len(rows), 'unique_source': len(src2), 'duplicate_source': dup, 'bad_json': bad, 'empty_translation': empty_tr}
 
 
 def _candidates(attrs, body, player='アリス', family='リデル', prefix_mode='speaker', normalize_punct=False):
@@ -156,7 +162,7 @@ def build_mapping(psv_scripts, sqlite_path, player_src='アリス', family_src='
                            'psv_word': None, 'match': None})
                 continue
             w = wm.group(1)
-            hit = src2.get(w)
+            hit = src2.get(_norm_src(w, normalize_punct))
             if hit:
                 used_rows.add(hit[0])
             sm.append({'psv_start': m.start(), 'psv_end': m.end(), 'attrs': m.group(1), 'word': w,
@@ -268,7 +274,6 @@ def build_mapping(psv_scripts, sqlite_path, player_src='アリス', family_src='
                     name_issues.append((sc['name'], mi, rec['name_attr']))
             else:
                 unmatched_msgs.append({'script': sc['name'], 'ordinal': mi, 'body': rec['body']})
-            m = MSG_RE.finditer(sc['text'])
             # positions are filled later by builder using its own regex; only content needed
             out_msgs.append({'ordinal': mi, 'psv_attrs': rec['attrs'], 'psv_body': rec['body'],
                              'match': match})

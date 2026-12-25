@@ -1,5 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Independent readback verification of the built Alice PSV Chinese patch."""
+"""Independent readback verification of the built Alice PSV Chinese patch.
+
+Uses explicit runtime checks (never bare `assert`, so `python -O` cannot strip
+verification) and performs low-memory streaming verification of TGA.QPI/TGA.QPK
+and CSV.QPI/CSV.QPK in addition to KS/AKB/GOF.
+"""
 import sys, re, json, struct, hashlib, argparse, collections
 from pathlib import Path
 
@@ -8,10 +13,16 @@ from ce_native import StandardCp932
 from ce_gof import GOF, GOF_NAMES
 from ce_akb import read_akb, stats as akb_stats
 from ce_matching import MSG_RE, SEL_RE, WORD_RE
+from hkt_names import resolve_psv_dirs
 import qpk_codec
 
 DEFAULT_PSV = r'%APPDATA%\Vita3K\Vita3K\ux0\app\PCSG00614'
 DEFAULT_BUILD = WORK / 'build' / 'release'
+
+
+def _require(cond, msg):
+    if not cond:
+        raise RuntimeError(str(msg))
 
 
 def sha(b):
@@ -30,8 +41,8 @@ def mask_structure(text):
 class ReadbackGOF:
     def __init__(self, blob):
         self.blob = blob
-        assert blob[:4] == b'GOF\0'
-        assert struct.unpack_from('<I', blob, 24)[0] == len(blob)
+        _require(blob[:4] == b'GOF\0', 'bad GOF magic')
+        _require(struct.unpack_from('<I', blob, 24)[0] == len(blob), 'GOF total size mismatch')
         self.rec_start = struct.unpack_from('<I', blob, 28)[0]
         self.count = struct.unpack_from('<I', blob, 32)[0]
         self.aux = struct.unpack_from('<I', blob, 40)[0]
@@ -39,18 +50,19 @@ class ReadbackGOF:
         self.lookup_off = struct.unpack_from('<I', blob, 48)[0]
         self.palette_off = struct.unpack_from('<I', blob, 52)[0]
         self.pixels_off = struct.unpack_from('<I', blob, 56)[0]
-        assert self.rec_start == 64
-        assert self.rec_start + self.count * 24 == self.aux
-        assert self.lookup_off + self.limit * 4 == self.palette_off
-        assert self.palette_off + 64 == self.pixels_off <= len(blob)
-        assert self.limit == 65535
+        _require(self.rec_start == 64, 'GOF rec_start != 64')
+        _require(self.rec_start + self.count * 24 == self.aux, 'GOF rec_start+count*24 != aux')
+        _require(self.lookup_off + self.limit * 4 == self.palette_off, 'GOF lookup+limit*4 != palette')
+        _require(self.palette_off + 64 == self.pixels_off <= len(blob), 'GOF palette/pixels mismatch')
+        _require(self.limit == 65535, 'GOF limit != 65535')
         self.lookup = struct.unpack_from('<%dI' % self.limit, blob, self.lookup_off)
-        assert all(gi < self.count for gi in self.lookup)
+        _require(all(gi < self.count for gi in self.lookup), 'GOF lookup index out of bounds')
+        self.records = []
         for i in range(self.count):
             r = struct.unpack_from('<HHBBbbIIiI', blob, self.rec_start + i * 24)
-            assert r[1] == (r[2] + 1) // 2 * r[3], (i, r)
-            assert self.pixels_off + r[7] + r[1] <= len(blob), (i, r)
-        self.records = [struct.unpack_from('<HHBBbbIIiI', blob, self.rec_start + i * 24) for i in range(self.count)]
+            _require(r[1] == (r[2] + 1) // 2 * r[3], (i, r))
+            _require(self.pixels_off + r[7] + r[1] <= len(blob), (i, r))
+            self.records.append(r)
         self.aux_bytes = blob[self.aux:self.lookup_off]
         self.palette = blob[self.palette_off:self.pixels_off]
         self.pixels = blob[self.pixels_off:]
@@ -61,8 +73,7 @@ class ReadbackGOF:
 
 
 def verify(psv=DEFAULT_PSV, build=DEFAULT_BUILD, table=None):
-    psv = Path(psv)
-    data_dir = psv / 'DATA' if (psv / 'DATA').is_dir() else psv
+    _, data_dir, _ = resolve_psv_dirs(psv)
     build = Path(build)
     nc = StandardCp932()
     report = {'runtime_tested': False}
@@ -72,7 +83,7 @@ def verify(psv=DEFAULT_PSV, build=DEFAULT_BUILD, table=None):
     transport = json.loads((build / 'reports' / 'transport-map.json').read_text(encoding='utf-8'))
     reverse = {chr(v['cp']): ch for ch, v in transport['carriers'].items()}
 
-    # ---------------- QPK/QPI layers ----------------
+    # ---------------- QPK/QPI layers (KS & GOF) ----------------
     def load_arch(name):
         orig_idx = (data_dir / (name + '.QPI')).read_bytes()
         orig_dat = (data_dir / (name + '.QPK')).read_bytes()
@@ -84,76 +95,67 @@ def verify(psv=DEFAULT_PSV, build=DEFAULT_BUILD, table=None):
 
     ks_oi, ks_od, ks_ni, ks_nd, ks_oe, ks_ne = load_arch('KS')
     gof_oi, gof_od, gof_ni, gof_nd, gof_oe, gof_ne = load_arch('GOF')
-    # live counts, placeholders preserved
     for label, oe, ne in (('KS', ks_oe, ks_ne), ('GOF', gof_oe, gof_ne)):
-        assert len(oe) == len(ne), (label, 'entry count')
+        _require(len(oe) == len(ne), (label, 'entry count'))
         for a, b in zip(oe, ne):
-            assert a['index'] == b['index'] and a['live'] == b['live']
+            _require(a['index'] == b['index'] and a['live'] == b['live'], (label, 'live mismatch', a['index']))
             if not a['live']:
-                assert a['flags'] == b['flags']
+                _require(a['flags'] == b['flags'], (label, 'placeholder flags mismatch', a['index']))
     ks_live = [e for e in ks_ne if e['live']]
     ks_olive = [e for e in ks_oe if e['live']]
     gof_live = [e for e in gof_ne if e['live']]
     gof_olive = [e for e in gof_oe if e['live']]
-    assert len(ks_live) == len(ks_olive) and len(gof_live) == 18
+    _require(len(ks_live) == len(ks_olive) and len(gof_live) == 18, 'KS/GOF live count mismatch')
     report['qpk'] = {'KS_live': len(ks_live), 'GOF_live': len(gof_live), 'KS_bytes': len(ks_nd), 'GOF_bytes': len(gof_nd)}
-    # untouched script/KB stored blocks identical
     changed_idx = set(manifest['ks_report'] and [r['index'] for r in manifest['ks_report'] if r['changed']])
     for a, b in zip(ks_olive, ks_live):
         if a['index'] not in changed_idx:
-            assert a['stored'] == b['stored'], ('KS member stored bytes changed unexpectedly', a['index'])
+            _require(a['stored'] == b['stored'], ('KS member stored bytes changed unexpectedly', a['index']))
         else:
-            assert a['raw'] != b['raw'] or a['index'] == ks_olive[0]['index']
+            _require(a['raw'] != b['raw'] or a['index'] == ks_olive[0]['index'], ('KS changed member unchanged', a['index']))
     for a, b in zip(gof_olive, gof_live):
-        assert a['raw'] != b['raw']
+        _require(a['raw'] != b['raw'], ('GOF member unchanged', a['index']))
 
     # ---------------- AKB ----------------
     orig_akb = ks_olive[0]['raw']
     new_akb = ks_live[0]['raw']
     old = read_akb(orig_akb)
     new = read_akb(new_akb)
-    assert old['groups'] == new['groups'] and old['labels'] == new['labels']
-    assert old['header'][:5] == new['header'][:5]
-    assert len(orig_akb) == len(new_akb)
+    _require(old['groups'] == new['groups'] and old['labels'] == new['labels'], 'AKB groups/labels mismatch')
+    _require(old['header'][:5] == new['header'][:5], 'AKB header prefix mismatch')
+    _require(len(orig_akb) == len(new_akb), 'AKB length changed')
     orig_scripts = [e['raw'] for e in ks_olive[1:]]
     new_scripts = [e['raw'] for e in ks_live[1:]]
-    assert len(orig_scripts) == len(new_scripts)
+    _require(len(orig_scripts) == len(new_scripts), 'script count mismatch')
     n_scripts = len(orig_scripts)
     expected_by_index = {e['qpi_index']: e['text'] for e in expected['scripts']}
-    name_to_ordinal = {}
     restored_texts = {}
     for i in range(n_scripts):
         name = old['files'][i]['name'] + '.ks'
-        name_to_ordinal[name] = i
         old_t = nc.decode(orig_scripts[i])
         new_t = nc.decode(new_scripts[i])
         restored = ''.join(reverse.get(c, c) for c in new_t)
         restored_texts[name] = restored
         if ks_live[i + 1]['index'] in expected_by_index:
-            assert restored == expected_by_index[ks_live[i + 1]['index']], (name, 'expected translation mismatch')
+            _require(restored == expected_by_index[ks_live[i + 1]['index']], (name, 'expected translation mismatch'))
         else:
-            assert new_scripts[i] == orig_scripts[i], (name, 'unexpected changed script')
-        # structure preserved
-        assert mask_structure(old_t) == mask_structure(new_t), (name, 'non-visible structure changed')
-        # AKB fields
-        os = akb_stats(old_t, nc)
-        ns = akb_stats(new_t, nc)
+            _require(new_scripts[i] == orig_scripts[i], (name, 'unexpected changed script'))
+        _require(mask_structure(old_t) == mask_structure(new_t), (name, 'non-visible structure changed'))
+        os_st = akb_stats(old_t, nc)
+        ns_st = akb_stats(new_t, nc)
         ov = old['files'][i]['values']
         nv = new['files'][i]['values']
-        assert [os['labels'], os['commands'], os['inline'], os['attrs']] == ov[4:8], (name, 'source AKB counts')
-        assert [ns['labels'], ns['commands'], ns['inline'], ns['attrs']] == nv[4:8], (name, 'new AKB counts', ns, nv[4:8])
-        assert nv[7] == ns['attrs'] and nv[6] == ns['inline']
+        _require([os_st['labels'], os_st['commands'], os_st['inline'], os_st['attrs']] == ov[4:8], (name, 'source AKB counts'))
+        _require([ns_st['labels'], ns_st['commands'], ns_st['inline'], ns_st['attrs']] == nv[4:8], (name, 'new AKB counts', ns_st, nv[4:8]))
+        _require(nv[7] == ns_st['attrs'] and nv[6] == ns_st['inline'], (name, 'AKB inline/attrs mismatch'))
         if new_scripts[i] != orig_scripts[i]:
-            # our conservative capacity policy applies to scripts we rewrite;
-            # untouched vendor scripts keep their original (possibly smaller) capacities
-            assert nv[8] >= ns['atoms_formula'], (name, 'v8 too small')
-            assert nv[9] >= ns['scan_sum'], (name, 'v9 too small')
-        assert ov[3:6] == nv[3:6]  # label_start, label_count, command count
-        assert ov[8] <= nv[8] and ov[9] <= nv[9]
-    # header maxima
+            _require(nv[8] >= ns_st['atoms_formula'], (name, 'v8 too small'))
+            _require(nv[9] >= ns_st['scan_sum'], (name, 'v9 too small'))
+        _require(ov[3:6] == nv[3:6], (name, 'AKB label/command counts changed'))
+        _require(ov[8] <= nv[8] and ov[9] <= nv[9], (name, 'AKB capacity shrunk'))
     for hfield, ffield in ((5, 5), (6, 6), (7, 7), (8, 8), (9, 9), (10, 4)):
         mx = max(f['values'][ffield] for f in new['files'])
-        assert new['header'][hfield] == mx, ('header max', hfield)
+        _require(new['header'][hfield] == mx, ('header max', hfield))
     report['akb'] = {'changed_scripts': sum(1 for a, b in zip(orig_scripts, new_scripts) if a != b),
                      'header_after': new['header'],
                      'capacity_policy': 'v8>=messages+2*inline+8; v9>=token_scan+256; fields 4/5 unchanged; header maxima match'}
@@ -161,8 +163,6 @@ def verify(psv=DEFAULT_PSV, build=DEFAULT_BUILD, table=None):
     # ---------------- GOF ----------------
     required = set(transport['required_chars'])
     carriers = {ch: v['cp'] for ch, v in transport['carriers'].items()}
-    # carrier characters must not occur in any original PSV script/CSV text (they may be
-    # rendered by system UI or untranslated Japanese text).
     psv_orig_chars = set()
     for e in ks_olive[1:]:
         psv_orig_chars.update(nc.decode(e['raw']))
@@ -170,49 +170,44 @@ def verify(psv=DEFAULT_PSV, build=DEFAULT_BUILD, table=None):
     for e in cqo:
         if e['live']:
             psv_orig_chars.update(nc.decode(e['raw']))
+    required_cps = {ord(x) for x in required}
     for ch, cp in carriers.items():
-        assert chr(cp) not in psv_orig_chars, ('carrier collides with original PSV text', ch, hex(cp))
-        assert cp not in {ord(x) for x in required}, ('carrier collides with required text', ch, hex(cp))
+        _require(chr(cp) not in psv_orig_chars, ('carrier collides with original PSV text', ch, hex(cp)))
+        _require(cp not in required_cps, ('carrier collides with required text', ch, hex(cp)))
     gof_reports = []
-    assert len(gof_live) == 18
+    _require(len(gof_live) == 18, 'expected 18 GOF entries')
     for i, (ob, nb) in enumerate(zip([e['raw'] for e in gof_olive], [e['raw'] for e in gof_live])):
         o = ReadbackGOF(ob)
         n = ReadbackGOF(nb)
-        assert GOF_NAMES[i]
-        assert o.blob[:24] == n.blob[:24], (i, 'header first 24')
-        assert o.blob[36:40] == n.blob[36:40] and o.blob[60:64] == n.blob[60:64]
-        assert o.aux_bytes == n.aux_bytes, (i, 'aux')
-        assert o.palette == n.palette, (i, 'palette')
-        assert o.count <= n.count
+        _require(bool(GOF_NAMES[i]), f'missing GOF name for {i}')
+        _require(o.blob[:24] == n.blob[:24], (i, 'header first 24'))
+        _require(o.blob[36:40] == n.blob[36:40] and o.blob[60:64] == n.blob[60:64], (i, 'header reserved'))
+        _require(o.aux_bytes == n.aux_bytes, (i, 'aux'))
+        _require(o.palette == n.palette, (i, 'palette'))
+        _require(o.count <= n.count, (i, 'glyph count shrunk'))
         for gi in range(o.count):
-            assert o.records[gi] == n.records[gi], (i, gi, 'old record changed')
-            assert o.bitmap(gi) == n.bitmap(gi), (i, gi, 'old bitmap changed')
-        assert n.pixels[:len(o.pixels)] == o.pixels, (i, 'old pixel prefix changed')
+            _require(o.records[gi] == n.records[gi], (i, gi, 'old record changed'))
+            _require(o.bitmap(gi) == n.bitmap(gi), (i, gi, 'old bitmap changed'))
+        _require(n.pixels[:len(o.pixels)] == o.pixels, (i, 'old pixel prefix changed'))
         for ch in required:
             cp = ord(ch)
             gi = n.lookup[cp]
-            assert gi != 0, (i, ch, 'missing glyph')
-            assert n.records[gi][0] == cp or cp in carriers, (i, ch, 'record cp')
+            _require(gi != 0, (i, ch, 'missing glyph'))
+            _require(n.records[gi][0] == cp or ch in carriers, (i, ch, 'record cp'))
             if ch in carriers:
-                assert n.lookup[carriers[ch]] == gi, (i, ch, 'carrier alias')
+                _require(n.lookup[carriers[ch]] == gi, (i, ch, 'carrier alias'))
         gof_reports.append({'index': i, 'name': GOF_NAMES[i], 'old_count': o.count, 'new_count': n.count,
                             'bytes': len(nb), 'sha256': sha(nb)})
         if i in (1, 5, 9, 14, 2, 6, 10, 15):
-            # required chars must be non-empty glyphs in text fonts
             for ch in required:
                 if ch.isspace():
                     continue
                 gi = n.lookup[ord(ch)]
-                assert any(n.bitmap(gi)), (i, ch, 'empty bitmap')
+                _require(any(n.bitmap(gi)), (i, ch, 'empty bitmap'))
     report['gof'] = {'fonts': gof_reports, 'required_chars': len(required), 'carriers': len(carriers)}
 
     # ---------------- text-level checks ----------------
-    name_checked = 0
     sel_checked = 0
-    for name, text in restored_texts.items():
-        for m in MSG_RE.finditer(text):
-            nm = re.search(r'(?i)\bname\s*=\s*"([^"]*)"', m.group(1))
-        # select words translated match expected
     restored_by_qpi = {}
     for i, nm in enumerate([old['files'][i]['name'] + '.ks' for i in range(n_scripts)]):
         restored_by_qpi[ks_live[i + 1]['index']] = restored_texts[nm]
@@ -221,37 +216,69 @@ def verify(psv=DEFAULT_PSV, build=DEFAULT_BUILD, table=None):
             text = restored_by_qpi[e['qpi_index']]
         else:
             text = restored_texts.get(e['script']) or restored_texts.get(';' + e['script'])
-            assert text is not None, ('select script not found', e)
-        cnt = sum(1 for m in SEL_RE.finditer(text) if (re.search(r'word\s*=\s*"([^"]*)"', m.group(1)) or [None, None])[1] == e['cn'])
-        assert cnt >= 1, (e['script'], e)
+            _require(text is not None, ('select script not found', e))
+        cnt = sum(1 for m in SEL_RE.finditer(text)
+                  if (re.search(r'word\s*=\s*"([^"]*)"', m.group(1)) or [None, None])[1] == e['cn'])
+        _require(cnt >= 1, (e['script'], e))
         sel_checked += 1
-    # verify message counts and tag safety on built texts
-    tag_report = {}
     for name, text in restored_texts.items():
         for m in MSG_RE.finditer(text):
             body = m.group(2)
             for tg in re.findall(r'\[[^\]]*\]', body):
-                assert re.fullmatch(r'\[(?:br|print value="(?:firstname|familyname|map)"|f size="150"|/f)\]', tg), (name, tg)
-            assert body.count('[f size="150"]') == body.count('[/f]'), (name, 'unbalanced F')
-        for m in SEL_RE.finditer(text):
-            pass
-    # ensure original select words list preserved for unmatched
+                _require(re.fullmatch(r'\[(?:br|print value="(?:firstname|familyname|map)"|f size="150"|/f)\]', tg),
+                         (name, tg))
+            _require(body.count('[f size="150"]') == body.count('[/f]'), (name, 'unbalanced F'))
     report['text'] = {'scripts_verified': len(restored_texts), 'expected_scripts': len(expected['scripts']),
                       'expected_selects_checked': sel_checked,
                       'name_translations': len(name_map), 'name_map': name_map}
-    # ---------------- mandatory opening notice gate ----------------
+
+    # ---------------- streaming TGA & CSV readback + mandatory opening notice gate ----------------
     tga_report_path = build / 'reports' / 'tga-report.json'
     if tga_report_path.exists():
         tr = json.loads(tga_report_path.read_text(encoding='utf-8'))
-        if int(tr.get('changed_assets', 0)) > 0:
+        changed_count = int(tr.get('changed_assets', 0))
+        if changed_count > 0:
             notice = tr.get('opening_notice') or manifest.get('opening_notice') or {}
-            assert notice.get('required') is True, ('opening notice required when UI changes', tr.get('changed_assets'))
-            assert notice.get('present') is True, ('opening notice missing when UI changes', tr.get('changed_assets'))
+            _require(notice.get('required') is True, ('opening notice required when UI changes', changed_count))
+            _require(notice.get('present') is True, ('opening notice missing when UI changes', changed_count))
             if notice.get('expected_sha256'):
-                assert notice.get('sha256') == notice.get('expected_sha256'), 'opening notice hash mismatch'
+                _require(notice.get('sha256') == notice.get('expected_sha256'), 'opening notice hash mismatch')
             if manifest.get('opening_notice'):
-                assert manifest['opening_notice'].get('present') is True, 'manifest opening notice missing'
+                _require(manifest['opening_notice'].get('present') is True, 'manifest opening notice missing')
+            # Independently verify TGA.QPI/TGA.QPK in O(1) RAM, including actual caution bytes
+            out_tga_qpi = build / 'DATA' / 'TGA.QPI'
+            out_tga_qpk = build / 'DATA' / 'TGA.QPK'
+            orig_tga_qpi = data_dir / 'TGA.QPI'
+            orig_tga_qpk = data_dir / 'TGA.QPK'
+            _require(out_tga_qpi.exists() and out_tga_qpk.exists(), 'built TGA.QPI/TGA.QPK missing')
+            changed_tga_indices = set(tr.get('changed_indices') or [])
+            if not changed_tga_indices:
+                for a in tr.get('assets') or []:
+                    if 'codec_index' in a:
+                        changed_tga_indices.add(int(a['codec_index']))
+            expected_tga_sha = {}
+            if 'codec_index' in notice and notice.get('sha256'):
+                expected_tga_sha[int(notice['codec_index'])] = notice['sha256']
+            tga_v = qpk_codec.verify_archive_stream(
+                orig_tga_qpi, orig_tga_qpk, out_tga_qpi, out_tga_qpk,
+                changed_indices=changed_tga_indices,
+                expected_raw_sha256=expected_tga_sha,
+            )
+            report['tga'] = tga_v
             report['opening_notice'] = notice
+        csv_ui = tr.get('csv_ui')
+        if csv_ui and (build / 'DATA' / 'CSV.QPI').exists() and (build / 'DATA' / 'CSV.QPK').exists():
+            expected_csv_sha = {}
+            if 'codec_index' in csv_ui and csv_ui.get('entry_sha256'):
+                expected_csv_sha[int(csv_ui['codec_index'])] = csv_ui['entry_sha256']
+            csv_v = qpk_codec.verify_archive_stream(
+                data_dir / 'CSV.QPI', data_dir / 'CSV.QPK',
+                build / 'DATA' / 'CSV.QPI', build / 'DATA' / 'CSV.QPK',
+                changed_indices={int(csv_ui.get('codec_index', 11))},
+                expected_raw_sha256=expected_csv_sha,
+            )
+            report['csv'] = csv_v
+
     report['manifest_sha256'] = sha((build / 'patch-manifest.json').read_bytes())
     report['files'] = manifest['files']
     report['checks_passed'] = True
@@ -267,4 +294,4 @@ if __name__ == '__main__':
     r = verify(args.psv, args.build)
     if args.out:
         Path(args.out).write_text(json.dumps(r, ensure_ascii=False, indent=2), encoding='utf-8')
-    print(json.dumps({k: r[k] for k in ('checks_passed', 'qpk', 'akb', 'text')}, ensure_ascii=False, indent=2))
+    print(json.dumps({k: r[k] for k in ('checks_passed', 'qpk', 'akb', 'text', 'tga', 'csv') if k in r}, ensure_ascii=False, indent=2))

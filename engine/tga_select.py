@@ -501,10 +501,11 @@ def _render_one(src_im: Image.Image, name: str, lines: list[str]) -> Image.Image
     return composite_preserve_alpha(out, bot_txt, clip_mask=safe_sel)
 
 
-def patch_tga_event_select(game_dir, out_dir, font_map, font_sel, progress=None, preview_dir=None):
-    """Render the 23 JP TGA_EVENT_SELECT images from the game's original TGA archive
-    and write patched DATA/TGA.QPI + TGA.QPK into out_dir.
-    Returns a report dict. Raises on missing inputs/fonts or failed verification.
+def render_tga_event_select(game_dir, font_map, font_sel, progress=None, preview_dir=None,
+                            live_entries=None, categories=None):
+    """Render the 23 JP TGA_EVENT_SELECT images via random-access QPK extraction.
+
+    Returns (repl, rows, meta) where repl maps codec_index -> raw TGA bytes.
     """
     global FONT_MAP, FONT_SEL
     if progress is None:
@@ -514,26 +515,25 @@ def patch_tga_event_select(game_dir, out_dir, font_map, font_sel, progress=None,
     if not font_sel or not Path(font_sel).is_file():
         raise FileNotFoundError('image sel font not found: %r' % (font_sel,))
     FONT_MAP, FONT_SEL = str(font_map), str(font_sel)
-    from PIL import ImageFont
-    # verify glyphs
     check_glyphs(FONT_MAP, ''.join(''.join(lines) for name, _, lines, _ in JP_ITEMS if name.startswith('map_btn')))
     check_glyphs(FONT_SEL, ''.join(''.join(lines) for name, _, lines, _ in JP_ITEMS if name.startswith('sel')))
     import qpk_codec
-    from hkt_names import read_hkt_tga
-    game = Path(game_dir)
-    data_dir = game / 'DATA' if (game / 'DATA').is_dir() else game
-    hkt = game / 'IDX' / 'DATA0.HKT'
+    from hkt_names import read_hkt_tga, resolve_psv_dirs
+    game, data_dir, hkt = resolve_psv_dirs(game_dir)
     idx_path = data_dir / 'TGA.QPI'
     qpk_path = data_dir / 'TGA.QPK'
     for p in (hkt, idx_path, qpk_path):
         if not p.exists():
             raise FileNotFoundError(str(p))
-    categories, names = read_hkt_tga(hkt)
-    entries = qpk_codec.parse(idx_path.read_bytes(), qpk_path.read_bytes())
-    live = [e for e in entries if e['live']]
-    if len(names) != len(live):
-        raise RuntimeError('HKT TGA names %d != TGA live entries %d' % (len(names), len(live)))
-    # map TGA_EVENT_SELECT names to live entry position
+    if categories is None:
+        categories, names = read_hkt_tga(hkt)
+    else:
+        names = [n for _, ns in categories for n in ns]
+    if live_entries is None:
+        _, entries = qpk_codec.parse_index_file(idx_path, qpk_path)
+        live_entries = [e for e in entries if e['live']]
+    if len(names) != len(live_entries):
+        raise RuntimeError('HKT TGA names %d != TGA live entries %d' % (len(names), len(live_entries)))
     target_pos = {}
     pos = 0
     for cat, ns in categories:
@@ -545,17 +545,17 @@ def patch_tga_event_select(game_dir, out_dir, font_map, font_sel, progress=None,
     missing = [n for n in needed if n not in target_pos]
     if missing:
         raise RuntimeError('TGA_EVENT_SELECT entries missing: ' + ', '.join(missing))
-    out_dir = Path(out_dir)
-    out_data = out_dir / 'DATA'
-    out_data.mkdir(parents=True, exist_ok=True)
+    wanted_indices = [live_entries[target_pos[name]]['index'] for name in needed]
+    extracted = qpk_codec.extract_entries_from_files(idx_path, qpk_path, wanted_indices)
     if preview_dir:
         Path(preview_dir).mkdir(parents=True, exist_ok=True)
     repl = {}
     rows = []
     for name, jp, lines, note in JP_ITEMS:
         pos = target_pos[name]
-        entry = live[pos]
-        src_im = Image.open(io.BytesIO(entry['raw'])).convert('RGBA')
+        entry = live_entries[pos]
+        orig_raw = extracted.pop(entry['index'])
+        src_im = Image.open(io.BytesIO(orig_raw)).convert('RGBA')
         out_im = _render_one(src_im, name, lines)
         buf = io.BytesIO()
         out_im.save(buf, format='TGA', compression=None)
@@ -563,33 +563,48 @@ def patch_tga_event_select(game_dir, out_dir, font_map, font_sel, progress=None,
         repl[entry['index']] = raw
         if preview_dir:
             out_im.save(Path(preview_dir) / (name + '.png'))
-        rows.append({'asset': name, 'source_jp': jp, 'translation': ' / '.join(lines), 'note': note,
+        rows.append({'asset': name, 'category': 'TGA_EVENT_SELECT', 'source_jp': jp,
+                     'translation': ' / '.join(lines), 'note': note,
                      'live_pos': pos, 'codec_index': entry['index'],
-                     'source_sha256': hashlib.sha256(entry['raw']).hexdigest(),
+                     'source_sha256': hashlib.sha256(orig_raw).hexdigest(),
                      'target_sha256': hashlib.sha256(raw).hexdigest()})
         progress('      image %-9s -> %s' % (name, ' / '.join(lines)))
-    new_idx, new_data, build_report = qpk_codec.build(idx_path.read_bytes(), qpk_path.read_bytes(), repl)
-    # independent verify
-    new_entries = qpk_codec.parse(new_idx, new_data)
-    new_live = [e for e in new_entries if e['live']]
-    for name, jp, lines, note in JP_ITEMS:
-        pos = target_pos[name]
-        if new_live[pos]['raw'] != repl[live[pos]['index']]:
-            raise RuntimeError('image replacement verify failed: ' + name)
-    for i, (old, new) in enumerate(zip(live, new_live)):
-        if old['index'] not in repl and old['raw'] != new['raw']:
-            raise RuntimeError('untouched TGA entry changed at live position %d' % i)
-    (out_data / 'TGA.QPI').write_bytes(new_idx)
-    (out_data / 'TGA.QPK').write_bytes(new_data)
+    meta = {'source_game': str(game), 'qpk_live_entries': len(live_entries),
+            'fonts': {'img_map': FONT_MAP, 'img_sel': FONT_SEL}}
+    return repl, rows, meta
+
+
+def patch_tga_event_select(game_dir, out_dir, font_map, font_sel, progress=None, preview_dir=None):
+    """Render the 23 JP TGA_EVENT_SELECT images from the game's original TGA archive
+    and stream-write patched DATA/TGA.QPI + TGA.QPK into out_dir.
+    """
+    if progress is None:
+        progress = print
+    import qpk_codec
+    from hkt_names import resolve_psv_dirs
+    game, data_dir, _ = resolve_psv_dirs(game_dir)
+    repl, rows, meta = render_tga_event_select(
+        game_dir, font_map, font_sel, progress=progress, preview_dir=preview_dir)
+    out_dir = Path(out_dir)
+    out_data = out_dir / 'DATA'
+    out_data.mkdir(parents=True, exist_ok=True)
+    res = qpk_codec.build_stream(
+        data_dir / 'TGA.QPI', data_dir / 'TGA.QPK',
+        out_data / 'TGA.QPI', out_data / 'TGA.QPK',
+        repl, verify=True,
+    )
     report = {
-        'source_game': str(game), 'changed_assets': len(repl), 'qpk_live_entries': len(live),
-        'TGA.QPI': {'size': len(new_idx), 'sha256': hashlib.sha256(new_idx).hexdigest()},
-        'TGA.QPK': {'size': len(new_data), 'sha256': hashlib.sha256(new_data).hexdigest()},
-        'fonts': {'img_map': FONT_MAP, 'img_sel': FONT_SEL},
+        'source_game': meta['source_game'],
+        'changed_assets': len(repl),
+        'qpk_live_entries': meta['qpk_live_entries'],
+        'TGA.QPI': res['qpi'],
+        'TGA.QPK': res['qpk'],
+        'fonts': meta['fonts'],
         'assets': rows,
     }
     reports = out_dir / 'reports'
     reports.mkdir(parents=True, exist_ok=True)
     (reports / 'tga-report.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
-    progress('      TGA: replaced %d entries; QPI=%s QPK=%s' % (len(repl), hashlib.sha256(new_idx).hexdigest()[:16], hashlib.sha256(new_data).hexdigest()[:16]))
+    progress('      TGA: replaced %d entries; QPI=%s QPK=%s' % (
+        len(repl), res['qpi']['sha256'][:16], res['qpk']['sha256'][:16]))
     return report

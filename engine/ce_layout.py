@@ -82,11 +82,16 @@ def clean_pc_body(raw, f_expected):
     has_f = bool(F_TAG_RE.search(s))
     s = F_TAG_RE.sub('', s)
     s = _strip_soft_spaces(s)
-    # unknown tags check
+    # unknown tags check (including unmatched lone brackets or KS line-comment ';')
     unknown = []
     for t in TAG_RE.findall(s):
         if not (MACRO_RE.fullmatch(t) or BR_RE.fullmatch(t)):
             unknown.append(t)
+    stripped_tags = TAG_RE.sub('', s)
+    if '[' in stripped_tags or ']' in stripped_tags:
+        unknown.append('unmatched_bracket')
+    if ';' in stripped_tags:
+        unknown.append('ks_semicolon')
     parts = BR_RE.split(s)
     cleaned = []
     for p in parts:
@@ -192,20 +197,30 @@ PUNCT_RUN = set('…—―─～')
 HONORIFICS = ('大人', '殿下', '陛下', '小姐', '先生', '女士', '少爷', '大小姐', '女仆长', '之母')
 
 
+_PROTECTED_RE_CACHE = {}
+
+
+def _get_protected_re(protected_names):
+    key = tuple(sorted({n for n in (protected_names or []) if n and len(n) >= 2}, key=len, reverse=True))
+    pat = _PROTECTED_RE_CACHE.get(key)
+    if pat is None:
+        alternatives = []
+        if key:
+            name_alt = '(?:' + '|'.join(re.escape(n) for n in key) + ')'
+            alternatives.append('(?:' + name_alt + '(?:[·＝=・]' + name_alt + ')*)(?:' + '|'.join(HONORIFICS) + ')?')
+        alternatives.append(r'[A-Za-z0-9０-９]+(?:[.\-/:：．・][A-Za-z0-9０-９]+)*[%％]?')
+        alternatives.append(r'[…]{2,}|[—―─]{2,}|[～]{2,}|[！？!?]{2,}')
+        pat = re.compile('|'.join(alternatives)) if alternatives else None
+        _PROTECTED_RE_CACHE[key] = pat
+    return pat
+
+
 def _semantic_units(text, metrics, size, protected_names=None):
     """Split text into indivisible units (chars, macros, protected spans)."""
     units = []
     pos = 0
     macro_re = MACRO_RE
-    # Build a single regex for protected spans in non-macro text.
-    alternatives = []
-    names = sorted({n for n in (protected_names or []) if n and len(n) >= 2}, key=len, reverse=True)
-    if names:
-        name_alt = '(?:' + '|'.join(re.escape(n) for n in names) + ')'
-        alternatives.append('(?:' + name_alt + '(?:[·＝=・]' + name_alt + ')*)(?:' + '|'.join(HONORIFICS) + ')?')
-    alternatives.append(r'[A-Za-z0-9０-９]+(?:[.\-/:：．・][A-Za-z0-9０-９]+)*[%％]?')
-    alternatives.append(r'[…]{2,}|[—―─]{2,}|[～]{2,}|[！？!?]{2,}')
-    protected_re = re.compile('|'.join(alternatives)) if alternatives else None
+    protected_re = _get_protected_re(protected_names)
 
     def add_plain(chunk):
         if not chunk:
@@ -331,6 +346,19 @@ def wrap_semantic(text, metrics, size, protected_names=None, width_limit=WL, max
     return None
 
 
+def _join_merged_parts(parts):
+    """Join hard-line parts without injecting stray ASCII spaces into CJK text."""
+    if not parts:
+        return ''
+    out = [parts[0]]
+    for p in parts[1:]:
+        prev = out[-1]
+        if prev and p and prev[-1].isascii() and prev[-1].isalnum() and p[0].isascii() and p[0].isalnum():
+            out.append(' ')
+        out.append(p)
+    return ''.join(out)
+
+
 def layout_body(raw, f_expected, metrics, semantic=False, protected_names=None):
     """Return dict with body text, layout info, flags.
 
@@ -340,14 +368,15 @@ def layout_body(raw, f_expected, metrics, semantic=False, protected_names=None):
     parts, has_pc_f, unknown = clean_pc_body(raw, f_expected)
     if unknown:
         return {'ok': False, 'reason': 'unknown_tags', 'tags': unknown, 'raw': raw}
+    if not parts:
+        return {'ok': False, 'reason': 'empty_translation', 'raw': raw}
     visible_expected = normalize_visible(''.join(parts))
     use_f = f_expected  # follow PSV emphasis presence
-    attempts = []
-    for attempt in range(3):
+    for attempt in range(2):
         size = 42 if use_f else 28
         max_rows = ROWS_F if use_f else ROWS_NORMAL
         for merged in (False, True):
-            src_parts = [' '.join(parts)] if merged else parts
+            src_parts = [_join_merged_parts(parts)] if merged else parts
             lines_atoms = []
             infos = []
             total_rows = 0
@@ -374,6 +403,8 @@ def layout_body(raw, f_expected, metrics, semantic=False, protected_names=None):
                 continue
             if total_rows <= max_rows:
                 text_lines = [''.join(a['text'] for a in line) for line in lines_atoms]
+                if any(tl.lstrip('\t ').startswith('*') for tl in text_lines):
+                    return {'ok': False, 'reason': 'ks_label_asterisk', 'raw': raw}
                 content = ('\r\n\t'.join(text_lines))
                 if use_f:
                     content = '[f size="150"]' + content + '[/f]'
