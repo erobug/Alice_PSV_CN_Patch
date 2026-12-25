@@ -5,7 +5,6 @@
 
 ## 当前状态
 
-- 图片：`TGA_EVENT_SELECT` 的 23 张日文图片按已验收的 Round 1 标准程序化重绘（圆体、内框清理、固定字号、颜色匹配原图）；英文 `sel05`–`sel12` 保持原样。
 - 图片：系统菜单、共通界面、标题 caution、地图提示、eff_text、eye_eve 等全部从原版 TGA + 字体 + 程序化无字底板现场生成；exe 不内嵌任何图片文件。
 - 图片字体当前推荐：`img_map`/`img_sysmenu`/`img_common_rest` = 方正兰亭圆_GBK_中粗，`img_sel` = 方正粗圆_GBK，`img_eve` = 方正兰亭圆_GBK_粗，`img_notice` = SourceHanSansSC-Bold，`img_common` = 方正锐正圆 简 Bold，`img_eff` = 汉仪润圆-75W，`img_map_prompt` = 方正准圆_GBK。
 - 文本字体当前推荐：思源黑体 SC Regular（a/c/d），强调/系统用 SourceHanSansSC-Bold（b/dbg/sys）。
