@@ -122,7 +122,8 @@ def main(argv=None):
     ap.add_argument('--font-system', default=None, help='font file for system font family sys')
     ap.add_argument('--font-image-map', default=None, help='font file for image map_btn labels (img_map)')
     ap.add_argument('--font-image-sel', default=None, help='font file for image sel card labels (img_sel)')
-    ap.add_argument('--font-config', default=None, help='JSON font config {a,b,c,d,dbg,sys,img_map,img_sel: path}')
+    ap.add_argument('--font-config', default=None, help='JSON font config {a,b,c,d,dbg,sys,img_*: path}')
+    ap.add_argument('--tga-pack', default=None, help='local TGA asset pack (manifest.csv + images); required for the full custom image set')
     ap.add_argument('--list-fonts', action='store_true', help='list discovered CJK font files and exit')
     ap.add_argument('--allow-patched-source', action='store_true',
                     help='allow using a PSV dir whose KS scripts already contain Chinese (normally refused)')
@@ -214,6 +215,7 @@ def main(argv=None):
     import verify_patch as vp
     import font_picker
     import tga_select
+    import tga_pack
 
     bp.WORK = HERE
     name_csv = Path(args.name_csv) if args.name_csv else DEFAULT_NAME_CSV
@@ -241,7 +243,7 @@ def main(argv=None):
             if val:
                 fp = font_picker.resolve_font(val); font_picker.validate_font(fp); font_cfg[key] = fp
         # 图片字体必须有值；缺省用项目推荐（当前补丁）
-        for key in ('img_map', 'img_sel'):
+        for key in ('img_map', 'img_sel', 'img_notice'):
             if not font_cfg.get(key):
                 rec = font_picker.ALICE_RECOMMENDED.get(key)
                 if rec:
@@ -284,9 +286,42 @@ def main(argv=None):
     print('fonts:', {k: Path(v).name for k, v in sorted(font_cfg.items())})
     t0 = time.time()
     meta = bp.build(psv=str(args.psv), out=str(out), pretrans=str(args.pretrans), progress=print)
-    # 图片资源（TGA_EVENT_SELECT 的 23 张日文图片）用同一套原版游戏 TGA + 当前图片字体现场生成
-    tga_report = tga_select.patch_tga_event_select(args.psv, out, font_cfg['img_map'], font_cfg['img_sel'], progress=print,
-                                                  preview_dir=out / 'tga_preview')
+    # 图片资源：优先使用本地 TGA 资产包（包含本次全部已定稿图片与强制开场声明）；
+    # 没有资产包时退回旧版 TGA_EVENT_SELECT 生成，并额外生成强制开场声明。
+    import tga_pack
+    pack_dir = Path(args.tga_pack) if args.tga_pack else None
+    if pack_dir is None:
+        for cand in (APP_DIR / 'tga_pack', HERE / 'tga_pack'):
+            if (cand / 'manifest.csv').is_file():
+                pack_dir = cand
+                break
+    if pack_dir and (pack_dir / 'manifest.csv').is_file():
+        tga_report = tga_pack.patch_tga_pack(args.psv, out, pack_dir, progress=print)
+    else:
+        tga_report = tga_select.patch_tga_event_select(args.psv, out, font_cfg['img_map'], font_cfg['img_sel'], progress=print,
+                                                      preview_dir=out / 'tga_preview')
+        if not font_cfg.get('img_notice'):
+            raise SystemExit('img_notice font is required when TGA pack is absent')
+        import tga_notice
+        tga_report = tga_notice.patch_tga_notice(out, args.psv, font_cfg['img_notice'], progress=print)
+    # 强制校验：只要修改了 UI，就必须包含自定义开场声明
+    notice = tga_report.get('opening_notice') or {}
+    if int(tga_report.get('changed_assets', 0)) > 0:
+        if not (notice.get('required') and notice.get('present')):
+            raise RuntimeError('UI patch refused: mandatory opening notice is missing')
+        if notice.get('expected_sha256') and notice.get('sha256') != notice.get('expected_sha256'):
+            raise RuntimeError('UI patch refused: opening notice hash mismatch')
+    # 把声明字段写入 patch-manifest，供独立 verify 检查
+    mf = out / 'patch-manifest.json'
+    if mf.exists():
+        try:
+            m = json.loads(mf.read_text(encoding='utf-8'))
+            m['opening_notice'] = notice
+            m['tga'] = {'changed_assets': tga_report.get('changed_assets'),
+                        'TGA.QPI': tga_report.get('TGA.QPI'), 'TGA.QPK': tga_report.get('TGA.QPK')}
+            mf.write_text(json.dumps(m, ensure_ascii=False, indent=2), encoding='utf-8')
+        except Exception:
+            pass
     vr = vp.verify(psv=str(args.psv), build=str(out))
     (out / 'reports' / 'verify-report.json').write_text(json.dumps(vr, ensure_ascii=False, indent=2), encoding='utf-8')
     if args.install:

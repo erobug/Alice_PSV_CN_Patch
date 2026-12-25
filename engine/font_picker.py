@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 
 FONT_DIR = Path(os.environ.get('WINDIR') or 'C:/Windows') / 'Fonts'
-FAMILIES = ['a', 'b', 'c', 'd', 'dbg', 'sys', 'img_map', 'img_sel']
+FAMILIES = ['a', 'b', 'c', 'd', 'dbg', 'sys', 'img_map', 'img_sel', 'img_eve', 'img_notice', 'img_sysmenu', 'img_common', 'img_common_rest', 'img_eff']
 FAMILY_LABELS = {
     'a': '正文 A（常规/Medium）',
     'b': '正文 B（强调/SemiBold）',
@@ -22,6 +22,12 @@ FAMILY_LABELS = {
     'sys': '系统字体 sys',
     'img_map': '图片字体·地图按钮（圆体）',
     'img_sel': '图片字体·选项卡（圆体）',
+    'img_eve': '图片字体·eye_eve 结局标题（圆体粗）',
+    'img_notice': '图片字体·开场声明 caution',
+    'img_sysmenu': '图片字体·系统菜单（圆体中粗）',
+    'img_common': '图片字体·共通界面标题（锐正圆）',
+    'img_common_rest': '图片字体·共通界面正文（兰亭圆）',
+    'img_eff': '图片字体·eff_text（润圆）',
 }
 
 DEFAULT_CHOICES = {
@@ -46,6 +52,12 @@ ALICE_RECOMMENDED = {
     'sys': 'SourceHanSansSC-Bold.otf',
     'img_map': RECOMMENDED_IMG_MAP,
     'img_sel': RECOMMENDED_IMG_SEL,
+    'img_eve': '方正兰亭圆_GBK_粗.ttf',
+    'img_notice': 'SourceHanSansSC-Bold.otf',
+    'img_sysmenu': '方正兰亭圆_GBK_中粗.ttf',
+    'img_common': '方正锐正圆 简 Bold.OTF',
+    'img_common_rest': '方正兰亭圆_GBK_中粗.ttf',
+    'img_eff': '汉仪润圆-75W.ttf',
 }
 
 
@@ -205,7 +217,7 @@ def open_dialog(parent=None, current_path=None, default_dir=None):
         except Exception:
             cfg = {}
 
-    vars_ = {fam: tk.StringVar(value=(cfg.get(fam) or (ALICE_RECOMMENDED.get(fam, '') if fam in ('img_map', 'img_sel') else ''))) for fam in FAMILIES}
+    vars_ = {fam: tk.StringVar(value=(cfg.get(fam) or (ALICE_RECOMMENDED.get(fam, '') if fam.startswith('img_') else ''))) for fam in FAMILIES}
     frm = ttk.Frame(win, padding=10)
     frm.pack(fill='both', expand=True)
     frm.columnconfigure(1, weight=1)
@@ -252,7 +264,7 @@ def open_dialog(parent=None, current_path=None, default_dir=None):
         preset_var.set('Alice 当前推荐')
         update_preview()
 
-    ttk.Button(frm, text='全部恢复推荐（当前补丁）', command=clear_all).grid(row=10, column=0, sticky='w', pady=(8, 4))
+    ttk.Button(frm, text='全部恢复推荐（当前补丁）', command=clear_all).grid(row=len(FAMILIES)+2, column=0, sticky='w', pady=(8, 4))
 
     prev_frame = ttk.LabelFrame(win, text='预览（使用正文 A 字体）')
     prev_frame.pack(fill='x', padx=10, pady=4)

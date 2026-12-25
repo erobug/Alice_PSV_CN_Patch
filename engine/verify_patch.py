@@ -239,6 +239,19 @@ def verify(psv=DEFAULT_PSV, build=DEFAULT_BUILD, table=None):
     report['text'] = {'scripts_verified': len(restored_texts), 'expected_scripts': len(expected['scripts']),
                       'expected_selects_checked': sel_checked,
                       'name_translations': len(name_map), 'name_map': name_map}
+    # ---------------- mandatory opening notice gate ----------------
+    tga_report_path = build / 'reports' / 'tga-report.json'
+    if tga_report_path.exists():
+        tr = json.loads(tga_report_path.read_text(encoding='utf-8'))
+        if int(tr.get('changed_assets', 0)) > 0:
+            notice = tr.get('opening_notice') or manifest.get('opening_notice') or {}
+            assert notice.get('required') is True, ('opening notice required when UI changes', tr.get('changed_assets'))
+            assert notice.get('present') is True, ('opening notice missing when UI changes', tr.get('changed_assets'))
+            if notice.get('expected_sha256'):
+                assert notice.get('sha256') == notice.get('expected_sha256'), 'opening notice hash mismatch'
+            if manifest.get('opening_notice'):
+                assert manifest['opening_notice'].get('present') is True, 'manifest opening notice missing'
+            report['opening_notice'] = notice
     report['manifest_sha256'] = sha((build / 'patch-manifest.json').read_bytes())
     report['files'] = manifest['files']
     report['checks_passed'] = True
