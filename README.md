@@ -21,7 +21,7 @@
   - 地点/事件选项卡（`TGA_EVENT_SELECT`，保留英文角色卡 `sel05`–`sel12` 与全部遮罩原字节）
   - 系统菜单、选项设置页、角色语音名（`TGA_SCREEN_SYSMENU`）
   - 共通对话框与提示弹窗（`TGA_SCREEN_COMMON`）
-  - 特效字幕（`eff_text`）、结局标题（`eye_eve`）及标题开场声明（`caution`）
+  - 特效字幕（`eff_text`）、结局标题（`eye_eve`）
   - 系统设置顶部条目描述文本（`CSV.QPK`）
 - **流式低内存构建与全链路校验**：采用单次流式 `TGA.QPK` 重建（峰值内存控制在 1 GB 以内），构建完成后自动独立回读校验 `KS / AKB / GOF / TGA / CSV` 全部产物。
 - **外置姓名牌与文本二次编辑**：姓名牌由外置 `nameplates.csv` 管理（内置独立 GUI 管理器，无需数据库即可扫描 PSV 脚本）；同时支持翻译表 CSV 与按剧情顺序排列的场景 CSV 导出/回填。
